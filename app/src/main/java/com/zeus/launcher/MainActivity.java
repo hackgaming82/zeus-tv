@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
     private View defilSources;
     private LinearLayout grille;
     private TextView aideFavoris;
+    private TextView pastilleMaj;
     private final List<Animator> animFond = new ArrayList<>();
 
     private final List<App> applis = new ArrayList<>();
@@ -215,6 +216,17 @@ public class MainActivity extends Activity {
         majBoutons();
         afficherSources();
         premierLancement();
+        majPastille();
+        MajZeus.verifierEnFond(prefs, new Runnable() {
+            @Override
+            public void run() {
+                majPastille();
+            }
+        }, false);
+    }
+
+    private void majPastille() {
+        if (pastilleMaj != null) pastilleMaj.setVisibility(MajZeus.dispo(prefs) ? View.VISIBLE : View.GONE);
     }
 
     /** Au tout premier lancement : on guide la personne vers le reglage du bouton Home. */
@@ -556,6 +568,34 @@ public class MainActivity extends Activity {
         }
 
         barre.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        // Pastille "Mise a jour" (visible seulement quand une nouvelle version existe)
+        pastilleMaj = texte("\u26A1 Mise à jour", 12, Color.WHITE, true);
+        final GradientDrawable fondMaj = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{acc, accFonce});
+        fondMaj.setCornerRadius(dp(14));
+        fondMaj.setStroke(dp(2), Color.TRANSPARENT);
+        pastilleMaj.setBackground(fondMaj);
+        pastilleMaj.setPadding(dp(12), dp(5), dp(12), dp(5));
+        pastilleMaj.setFocusable(true);
+        pastilleMaj.setClickable(true);
+        pastilleMaj.setVisibility(View.GONE);
+        pastilleMaj.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean f) {
+                fondMaj.setStroke(dp(2), f ? Color.WHITE : Color.TRANSPARENT);
+                v.animate().scaleX(f ? 1.08f : 1f).scaleY(f ? 1.08f : 1f).setDuration(120).start();
+            }
+        });
+        pastilleMaj.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, ReglagesActivity.class).putExtra("focus", "maj"));
+            }
+        });
+        LinearLayout.LayoutParams pm = new LinearLayout.LayoutParams(-2, -2);
+        pm.setMargins(0, 0, dp(18), 0);
+        barre.addView(pastilleMaj, pm);
 
         LinearLayout horloge = new LinearLayout(this);
         horloge.setOrientation(LinearLayout.VERTICAL);

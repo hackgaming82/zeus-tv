@@ -8,7 +8,7 @@ import android.content.SharedPreferences;
 final class Theme {
 
     static final String AUTEUR = "Henzo";
-    static final String VERSION = "1.4";
+    static final String VERSION = BuildConfig.VERSION_NAME;
 
     // Couleurs fixes (style Zeus IA)
     static final int FOND = 0xFF0B0A12;

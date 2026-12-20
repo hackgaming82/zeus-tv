@@ -449,6 +449,32 @@ public class ReglagesActivity extends Activity {
                 }));
 
         liste.addView(section("À PROPOS"));
+        final boolean majDispo = MajZeus.dispo(prefs);
+        liste.addView(ligne("maj", R.drawable.ic_reset, majDispo ? "Mettre à jour Zeus" : "Mises à jour",
+                majDispo ? "La version " + prefs.getString("maj_version", "") + " est prête, par le Wi-Fi"
+                        : "Zeus vérifie tout seul une fois par jour",
+                majDispo ? "\u26A1 Installer" : "Vérifier", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (MajZeus.dispo(prefs)) {
+                            MajZeus.installer(ReglagesActivity.this, prefs);
+                        } else {
+                            Toast.makeText(ReglagesActivity.this, "Recherche...", Toast.LENGTH_SHORT).show();
+                            MajZeus.verifierEnFond(prefs, new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (MajZeus.dispo(prefs)) {
+                                        remplir("maj");
+                                    } else {
+                                        Toast.makeText(ReglagesActivity.this,
+                                                "Zeus est à jour \u2713 (version " + Theme.VERSION + ")",
+                                                Toast.LENGTH_LONG).show();
+                                    }
+                                }
+                            }, true);
+                        }
+                    }
+                }));
         liste.addView(ligne("apropos", R.drawable.ic_info, "Zeus TV " + Theme.VERSION,
                 "Accueil ultra léger \u00B7 0 pub \u00B7 créé par " + Theme.AUTEUR, null, new Runnable() {
                     @Override

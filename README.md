@@ -24,6 +24,7 @@ Sur beaucoup de télés Android TV / Google TV, l'écran d'accueil d'origine cha
 - **4 thèmes** : Violet Zeus, Cyan électrique, Rouge foudre, Or olympien
 - **Réglages Zeus** redessinés : prénom (« Bonsoir Henzo 👋 »), thème, animations, jauge de mémoire de la télé
 - **Bouton Home** : Zeus remplace l'accueil d'origine, sans ordinateur
+- **Mises à jour par le Wi-Fi** : quand une nouvelle version sort, une pastille ⚡ apparaît sur l'accueil ; un clic et c'est installé
 - **Alléger la télé** directement dans Zeus : bouton « Libérer la mémoire » et liste des applis qui tournent pour rien
 - **Appui long sur OK** sur une appli : épingler, déplacer, infos
 
@@ -44,7 +45,7 @@ Dès que tu ouvres Netflix, YouTube ou un HDMI, **toutes les animations s'arrêt
 | | Zeus TV |
 |---|---|
 | Bibliothèques externes | aucune |
-| Connexion internet | aucune |
+| Connexion internet | une seule petite vérification par jour, pour les mises à jour |
 | Service en arrière-plan | aucun (seulement un petit relais pour le bouton Home, si tu l'actives) |
 | Images des applis | réduites à la taille des tuiles (~4× moins de RAM) |
 | Android minimum | 5.0 |
@@ -69,9 +70,10 @@ Pour revenir à l'accueil d'origine : Paramètres → Accessibilité → désact
 
 Le dossier [`optimiseur`](optimiseur) contient un programme pour PC qui va plus loin (applis du fabricant, limite de mémoire, recompilation des applis). Voir [GUIDE.md](GUIDE.md).
 
-## Fabriquer l'APK soi-même
+## Publier une nouvelle version
 
-Chaque envoi sur GitHub fabrique l'APK automatiquement (onglet **Actions**). Pour publier une version téléchargeable par tous : crée un tag `v1.4`, `v1.5`… et l'APK apparaît dans **Releases**.
+Onglet **Releases** → **Draft a new release** → tag `v1.5` (puis `v1.6`…) → **Publish release**.
+GitHub fabrique l'APK avec ce numéro et le joint à la release ; toutes les télés avec Zeus voient la pastille ⚡ Mise à jour dans la journée.
 
 ## Licence
 

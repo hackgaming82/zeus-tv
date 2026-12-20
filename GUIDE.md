@@ -15,12 +15,15 @@ Pour revenir à l'accueil d'origine : Paramètres → Accessibilité → désact
 
 ## Pour le créateur : publier une nouvelle version
 
-1. Onglet **Releases** → **Draft a new release** → tag `v1.4` (puis `v1.5`…) → **Publish**.
-2. GitHub fabrique et joint **Zeus-TV.apk** tout seul (2 min).
-3. Lien direct, toujours vers la dernière version :
+1. Onglet **Releases** → **Draft a new release** → **Choose a tag** → `v1.5` (puis `v1.6`…) → **Publish release**.
+2. GitHub fabrique **Zeus-TV.apk** avec ce numéro et le joint à la release (2 min).
+3. Toutes les télés avec Zeus affichent **⚡ Mise à jour** dans la journée.
+4. Lien direct, toujours vers la dernière version :
    `https://github.com/hackgaming82/zeus-tv/releases/latest/download/Zeus-TV.apk`
-4. Sur **go.aftvnews.com**, colle ce lien → tu obtiens un **code à chiffres** pour Downloader.
-   Ce code reste valable pour toutes les versions suivantes.
+   Colle-le sur **go.aftvnews.com** pour obtenir le code Downloader (valable pour toutes les versions).
+
+⚠️ La clé de signature (secrets `ZEUS_KEYSTORE` et `ZEUS_KEY_PASSWORD`) ne doit jamais changer :
+sans elle, les mises à jour sont refusées par les télés. Garde une copie du fichier de la clé.
 
 ## Mode avancé (optionnel, avec un PC)
 

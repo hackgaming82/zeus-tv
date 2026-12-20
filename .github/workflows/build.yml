@@ -1,7 +1,13 @@
 name: Fabriquer Zeus
 
+# - A chaque envoi : fabrique l'APK (onglet Actions > Artifacts).
+# - A chaque "Release" publiee (ex : v1.5) : fabrique l'APK avec ce numero de version
+#   et le joint a la release. Les teles avec Zeus le proposent alors en mise a jour.
 on:
   push:
+    branches: ['**']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +28,28 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Numero de version
+        run: |
+          # versionCode toujours croissant (Android refuse les retours en arriere)
+          echo "ZEUS_VERSION_CODE=$(( ${{ github.run_number }} + 100 ))" >> "$GITHUB_ENV"
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "ZEUS_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Cle de signature Zeus
+        env:
+          CLE: ${{ secrets.ZEUS_KEYSTORE }}
+          MDP: ${{ secrets.ZEUS_KEY_PASSWORD }}
+        run: |
+          if [ -n "$CLE" ]; then
+            echo "$CLE" | base64 -d > "$RUNNER_TEMP/zeus.jks"
+            echo "ZEUS_KEYSTORE_FILE=$RUNNER_TEMP/zeus.jks" >> "$GITHUB_ENV"
+            echo "ZEUS_KEY_PASSWORD=$MDP" >> "$GITHUB_ENV"
+            echo "Signature avec la cle Zeus."
+          else
+            echo "::warning::Secret ZEUS_KEYSTORE absent : APK de test seulement (les mises a jour ne marcheront pas)."
+          fi
+
       - name: Compiler l'appli
         run: gradle assembleRelease --no-daemon
 
@@ -33,11 +61,8 @@ jobs:
           name: Zeus-TV-apk
           path: Zeus-TV.apk
 
-      # Si tu crees une version (tag v1.1, v1.2...), l'APK est publie
-      # automatiquement dans "Releases" : un lien de telechargement pour tout le monde.
-      - name: Publier la version
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Joindre l'APK a la release
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: Zeus-TV.apk
-          generate_release_notes: true

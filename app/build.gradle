@@ -10,8 +10,26 @@ android {
         applicationId 'com.zeus.launcher'
         minSdk 21          // Android 5 : marche sur les vieilles teles
         targetSdk 34
-        versionCode 5
-        versionName '1.4'
+        versionCode((System.getenv('ZEUS_VERSION_CODE') ?: '5').toInteger())
+        versionName(System.getenv('ZEUS_VERSION_NAME') ?: '1.4')
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // Cle de signature Zeus (fournie par les secrets GitHub). Toujours la meme cle,
+    // sinon Android refuse les mises a jour.
+    def cleZeus = System.getenv('ZEUS_KEYSTORE_FILE')
+    signingConfigs {
+        zeus {
+            if (cleZeus) {
+                storeFile file(cleZeus)
+                storePassword System.getenv('ZEUS_KEY_PASSWORD')
+                keyAlias 'zeus'
+                keyPassword System.getenv('ZEUS_KEY_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
@@ -19,7 +37,7 @@ android {
             minifyEnabled true          // appli la plus petite possible
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
-            signingConfig signingConfigs.debug
+            signingConfig cleZeus ? signingConfigs.zeus : signingConfigs.debug
         }
     }
 
