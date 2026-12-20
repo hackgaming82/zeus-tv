@@ -1,0 +1,1138 @@
+package com.zeus.launcher;
+
+import android.animation.Animator;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
+import android.content.ComponentCallbacks2;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.media.tv.TvContract;
+import android.media.tv.TvInputInfo;
+import android.media.tv.TvInputManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextClock;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * ZEUS TV - ecran d'accueil ultra leger, style Zeus IA.
+ * Aucune pub, aucune recommandation, aucun service en arriere-plan,
+ * aucune connexion internet, aucune bibliotheque externe.
+ * Les animations s'adaptent a la RAM de la tele et s'arretent des qu'on quitte l'accueil.
+ */
+public class MainActivity extends Activity {
+
+    private static final String[] FAVORIS_DEFAUT = {
+            "com.netflix.ninja",
+            "com.google.android.youtube.tv",
+            "com.amazon.amazonvideo.livingroom",
+            "com.disney.disneyplus",
+            "com.canal.android.canal",
+            "com.google.android.youtube.tvmusic",
+            "com.spotify.tv.android",
+            "com.plexapp.android",
+    };
+    private static final String PKG_REGLAGES = "zeus.reglages";
+    private static final String PKG_ZEUS = "zeus.zeus";
+    private static final int COLONNES = 5;
+
+    private SharedPreferences prefs;
+    private int profil = Theme.COMPLET;
+    private int theme;
+    private int acc, accFonce, accClair;
+
+    private FrameLayout racine;
+    private OrbeView orbe;
+    private TextView salutation;
+    private TextView sousTitre;
+    private BoutonZeus boutonReprendre;
+    private BoutonZeus boutonTele;
+    private LinearLayout rangeeFavoris;
+    private LinearLayout rangeeSources;
+    private TextView titreSources;
+    private View defilSources;
+    private LinearLayout grille;
+    private TextView aideFavoris;
+    private final List<Animator> animFond = new ArrayList<>();
+
+    private final List<App> applis = new ArrayList<>();
+    private final Map<String, App> parPkg = new HashMap<>();
+    private final List<App> sources = new ArrayList<>();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private BroadcastReceiver recepteur;
+    private TvInputManager tvm;
+    private TvInputManager.TvInputCallback rappelTv;
+    private boolean premierAffichage = true;
+    private boolean aRecharger = false;
+    private boolean introEnCours = false;
+
+    static class App {
+        String pkg;
+        String nom;
+        Drawable image;
+        boolean banniere;
+        Intent lancement;
+        List<Intent> secours = new ArrayList<>();
+        int etat;          // 0 = rien, 1 = branche, 2 = debranche
+        boolean tuner;
+    }
+
+    // ================================================================ cycle de vie
+
+    @Override
+    protected void onCreate(Bundle etat) {
+        super.onCreate(etat);
+        prefs = getSharedPreferences("zeus", MODE_PRIVATE);
+        lireTheme();
+        introEnCours = etat == null && profil != Theme.ECO;
+        setContentView(construireEcran());
+        if (introEnCours) intro();
+
+        recepteur = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                charger(null);
+            }
+        };
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addDataScheme("package");
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(recepteur, f, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(recepteur, f);
+        }
+
+        try {
+            tvm = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
+        } catch (Exception e) {
+            tvm = null;
+        }
+        if (tvm != null) {
+            rappelTv = new TvInputManager.TvInputCallback() {
+                @Override
+                public void onInputStateChanged(String id, int st) {
+                    afficherSources();
+                }
+
+                @Override
+                public void onInputAdded(String id) {
+                    afficherSources();
+                }
+
+                @Override
+                public void onInputRemoved(String id) {
+                    afficherSources();
+                }
+            };
+            try {
+                tvm.registerCallback(rappelTv, ui);
+            } catch (Exception ignore) {
+            }
+        }
+        charger(null);
+    }
+
+    private void lireTheme() {
+        profil = Theme.profil(this, prefs);
+        theme = Theme.index(prefs);
+        acc = Theme.accent(prefs);
+        accFonce = Theme.fonce(prefs);
+        accClair = Theme.clair(prefs);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (aRecharger) {
+            aRecharger = false;
+            premierAffichage = true;
+            charger(null);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Theme ou niveau d'animation change dans les reglages : on reconstruit.
+        if (Theme.index(prefs) != theme || Theme.profil(this, prefs) != profil) {
+            recreate();
+            return;
+        }
+        animer(true);
+        majSalutation();
+        majBoutons();
+        afficherSources();
+    }
+
+    @Override
+    protected void onPause() {
+        animer(false);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            unregisterReceiver(recepteur);
+        } catch (Exception ignore) {
+        }
+        try {
+            if (tvm != null && rappelTv != null) tvm.unregisterCallback(rappelTv);
+        } catch (Exception ignore) {
+        }
+        for (Animator a : animFond) a.cancel();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // On est l'accueil : le bouton retour ne fait rien.
+    }
+
+    /** Demarre / arrete toutes les animations de l'accueil. */
+    private void animer(boolean oui) {
+        if (oui && profil != Theme.ECO) {
+            orbe.setImagesParSeconde(profil == Theme.COMPLET ? 30 : 20);
+            orbe.demarrer();
+            for (Animator a : animFond) {
+                if (a.isPaused()) a.resume();
+                else if (!a.isStarted()) a.start();
+            }
+        } else {
+            orbe.arreter();
+            orbe.invalidate();
+            for (Animator a : animFond) if (a.isStarted()) a.pause();
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int niveau) {
+        super.onTrimMemory(niveau);
+        if (niveau >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) animer(false);
+        boolean petiteTele = profil == Theme.ECO && niveau >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN;
+        if (petiteTele || niveau >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            // La tele a besoin de memoire (Netflix, HDMI...) : on rend tout.
+            rangeeFavoris.removeAllViews();
+            grille.removeAllViews();
+            rangeeSources.removeAllViews();
+            applis.clear();
+            parPkg.clear();
+            sources.clear();
+            aRecharger = true;
+        }
+    }
+
+    // ================================================================ outils
+
+    private int dp(float v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics());
+    }
+
+    private TextView texte(String s, float sp, int couleur, boolean gras) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(couleur);
+        t.setTypeface(Typeface.create("sans-serif", gras ? Typeface.BOLD : Typeface.NORMAL));
+        return t;
+    }
+
+    private TextView etiquette(String s) {
+        TextView t = texte(s, 11, Theme.TEXTE_DOUX, true);
+        t.setLetterSpacing(0.18f);
+        t.setPadding(dp(10), dp(18), 0, dp(2));
+        return t;
+    }
+
+    private GradientDrawable halo(float cx, float cy, int couleur, float rayonDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        g.setColors(new int[]{couleur, 0x00000000});
+        g.setGradientCenter(cx, cy);
+        g.setGradientRadius(dp(rayonDp));
+        return g;
+    }
+
+    private HorizontalScrollView rangee(LinearLayout contenu) {
+        HorizontalScrollView h = new HorizontalScrollView(this);
+        h.setHorizontalScrollBarEnabled(false);
+        h.setClipChildren(false);
+        h.setClipToPadding(false);
+        contenu.setClipChildren(false);
+        contenu.setClipToPadding(false);
+        contenu.setPadding(0, dp(4), dp(24), dp(4));
+        h.addView(contenu);
+        return h;
+    }
+
+    /** Redessine une image a la taille exacte de la tuile (4x moins de RAM qu'une banniere brute). */
+    private Drawable reduire(Drawable d, int largeurDp, int hauteurDp) {
+        if (d == null) return null;
+        try {
+            int w = dp(largeurDp), h = dp(hauteurDp);
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            d.setBounds(0, 0, w, h);
+            d.draw(c);
+            return new BitmapDrawable(getResources(), b);
+        } catch (Throwable t) {
+            return d;
+        }
+    }
+
+    // ================================================================ ecran
+
+    private View construireEcran() {
+        racine = new FrameLayout(this);
+        GradientDrawable base = new GradientDrawable();
+        base.setColor(Theme.FOND);
+        racine.setBackground(new LayerDrawable(new Drawable[]{
+                base,
+                halo(0.85f, 0.05f, Theme.alpha(accFonce, 0x4D), 620),
+                halo(0.50f, 0.22f, Theme.alpha(acc, 0x22), 420),
+                halo(0.02f, 1.0f, 0x1F0891B2, 420),
+        }));
+
+        // Lumieres qui derivent lentement dans le fond (texture GPU : quasi gratuit)
+        if (profil != Theme.ECO) {
+            ajouterLumiere(0.70f, -0.10f, Theme.alpha(acc, 0x30), 560, 19000, 120, 70);
+            ajouterLumiere(-0.15f, 0.55f, 0x220891B2, 520, 23000, -90, 110);
+            ajouterLumiere(0.30f, 0.80f, Theme.alpha(accFonce, 0x26), 480, 27000, 140, -80);
+        }
+
+        ScrollView defil = new ScrollView(this);
+        defil.setFillViewport(true);
+        defil.setVerticalScrollBarEnabled(false);
+        defil.setClipChildren(false);
+        racine.addView(defil, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(44), dp(18), dp(44), dp(48));
+        col.setClipChildren(false);
+        col.setClipToPadding(false);
+        defil.addView(col);
+
+        col.addView(barreDuHaut());
+        col.addView(heros());
+
+        col.addView(etiquette("FAVORIS"));
+        aideFavoris = texte("Appui long sur OK sur une appli pour l'épingler ici.", 14, Theme.TEXTE_DOUX, false);
+        aideFavoris.setPadding(dp(10), dp(6), 0, dp(6));
+        col.addView(aideFavoris);
+        rangeeFavoris = new LinearLayout(this);
+        col.addView(rangee(rangeeFavoris));
+
+        titreSources = etiquette("TÉLÉ & HDMI");
+        col.addView(titreSources);
+        rangeeSources = new LinearLayout(this);
+        defilSources = rangee(rangeeSources);
+        col.addView(defilSources);
+
+        col.addView(etiquette("TOUTES LES APPLIS"));
+        grille = new LinearLayout(this);
+        grille.setOrientation(LinearLayout.VERTICAL);
+        grille.setClipChildren(false);
+        grille.setClipToPadding(false);
+        col.addView(grille);
+
+        TextView sig = texte("Zeus TV " + Theme.VERSION + "  \u00B7  par " + Theme.AUTEUR,
+                11, 0x668E86A8, false);
+        sig.setPadding(dp(10), dp(24), 0, 0);
+        col.addView(sig);
+        return racine;
+    }
+
+    private void ajouterLumiere(float x, float y, int couleur, int tailleDp, long duree,
+                                int dxDp, int dyDp) {
+        View v = new View(this);
+        GradientDrawable g = new GradientDrawable();
+        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        g.setColors(new int[]{couleur, 0x00000000});
+        g.setGradientRadius(dp(tailleDp) / 2f);
+        v.setBackground(g);
+        v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(tailleDp), dp(tailleDp));
+        racine.addView(v, lp);
+        int largeur = getResources().getDisplayMetrics().widthPixels;
+        int hauteur = getResources().getDisplayMetrics().heightPixels;
+        v.setX(largeur * x);
+        v.setY(hauteur * y);
+        if (profil == Theme.COMPLET) {
+            ObjectAnimator ax = ObjectAnimator.ofFloat(v, "translationX", v.getX(), v.getX() + dp(dxDp));
+            ObjectAnimator ay = ObjectAnimator.ofFloat(v, "translationY", v.getY(), v.getY() + dp(dyDp));
+            for (ObjectAnimator a : new ObjectAnimator[]{ax, ay}) {
+                a.setDuration(duree);
+                a.setRepeatCount(ValueAnimator.INFINITE);
+                a.setRepeatMode(ValueAnimator.REVERSE);
+                a.setInterpolator(new AccelerateDecelerateInterpolator());
+                animFond.add(a);
+            }
+            ay.setDuration(duree * 13 / 10);
+        }
+    }
+
+    /** Intro : le logo arrive, un eclair frappe, une onde de choc, puis l'accueil apparait. */
+    private void intro() {
+        final FrameLayout voile = new FrameLayout(this);
+        voile.setBackgroundColor(Theme.FOND);
+        voile.setClickable(true);
+        racine.addView(voile, new FrameLayout.LayoutParams(-1, -1));
+
+        final View lueur = new View(this);
+        lueur.setBackground(halo(0.5f, 0.5f, Theme.alpha(acc, 0x88), 260));
+        voile.addView(lueur, new FrameLayout.LayoutParams(-1, -1));
+        lueur.setAlpha(0f);
+
+        final View onde = new View(this);
+        GradientDrawable anneau = new GradientDrawable();
+        anneau.setShape(GradientDrawable.OVAL);
+        anneau.setStroke(dp(3), accClair);
+        onde.setBackground(anneau);
+        voile.addView(onde, new FrameLayout.LayoutParams(dp(170), dp(170), Gravity.CENTER));
+        onde.setAlpha(0f);
+
+        final ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.zeus_logo);
+        voile.addView(logo, new FrameLayout.LayoutParams(dp(190), dp(190), Gravity.CENTER));
+
+        final TextView nom = texte("Z E U S", 26, Color.WHITE, true);
+        nom.setLetterSpacing(0.4f);
+        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        np.topMargin = dp(150);
+        voile.addView(nom, np);
+        nom.setAlpha(0f);
+
+        final View flash = new View(this);
+        flash.setBackgroundColor(0xFFFFFFFF);
+        flash.setAlpha(0f);
+        voile.addView(flash, new FrameLayout.LayoutParams(-1, -1));
+
+        logo.setAlpha(0f);
+        logo.setScaleX(0.35f);
+        logo.setScaleY(0.35f);
+        logo.setRotation(-12f);
+        lueur.animate().alpha(1f).setDuration(500).start();
+        logo.animate().alpha(1f).scaleX(1.15f).scaleY(1.15f).rotation(0f).setDuration(480)
+                .setInterpolator(new DecelerateInterpolator()).withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        flash.animate().alpha(0.6f).setDuration(60).withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                flash.animate().alpha(0f).setDuration(280).start();
+                            }
+                        }).start();
+                        onde.setAlpha(1f);
+                        onde.animate().scaleX(5f).scaleY(5f).alpha(0f).setDuration(700)
+                                .setInterpolator(new DecelerateInterpolator()).start();
+                        logo.animate().scaleX(1f).scaleY(1f).setDuration(300)
+                                .setInterpolator(new OvershootInterpolator(3f)).start();
+                        nom.setTranslationY(dp(10));
+                        nom.animate().alpha(1f).translationY(0).setDuration(320).start();
+                        voile.animate().alpha(0f).setStartDelay(750).setDuration(420)
+                                .withEndAction(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        racine.removeView(voile);
+                                        introEnCours = false;
+                                    }
+                                }).start();
+                    }
+                }).start();
+    }
+
+    private View barreDuHaut() {
+        LinearLayout barre = new LinearLayout(this);
+        barre.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView mini = new ImageView(this);
+        mini.setImageResource(R.drawable.zeus_logo);
+        barre.addView(mini, new LinearLayout.LayoutParams(dp(30), dp(30)));
+
+        TextView nom = texte("ZEUS", 18, Color.WHITE, true);
+        nom.setLetterSpacing(0.32f);
+        nom.setPadding(dp(10), 0, dp(8), 0);
+        barre.addView(nom);
+
+        TextView tv = texte("TV", 10, Color.WHITE, true);
+        GradientDrawable pastille = new GradientDrawable();
+        pastille.setCornerRadius(dp(5));
+        pastille.setColor(accFonce);
+        tv.setBackground(pastille);
+        tv.setPadding(dp(6), dp(2), dp(6), dp(2));
+        barre.addView(tv);
+
+        View pastilleVerte = new View(this);
+        GradientDrawable vert = new GradientDrawable();
+        vert.setShape(GradientDrawable.OVAL);
+        vert.setColor(Theme.VERT);
+        pastilleVerte.setBackground(vert);
+        LinearLayout.LayoutParams pv = new LinearLayout.LayoutParams(dp(7), dp(7));
+        pv.setMargins(dp(22), 0, dp(7), 0);
+        barre.addView(pastilleVerte, pv);
+        barre.addView(texte("Mode léger  \u00B7  0 pub", 12, Theme.TEXTE_DOUX, true));
+        if (profil == Theme.COMPLET) {
+            ObjectAnimator pouls = ObjectAnimator.ofFloat(pastilleVerte, "alpha", 1f, 0.35f);
+            pouls.setDuration(1400);
+            pouls.setRepeatCount(ValueAnimator.INFINITE);
+            pouls.setRepeatMode(ValueAnimator.REVERSE);
+            animFond.add(pouls);
+        }
+
+        barre.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        LinearLayout horloge = new LinearLayout(this);
+        horloge.setOrientation(LinearLayout.VERTICAL);
+        horloge.setGravity(Gravity.END);
+        TextClock heure = new TextClock(this);
+        heure.setFormat24Hour("HH:mm");
+        heure.setFormat12Hour("HH:mm");
+        heure.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        heure.setTextColor(Color.WHITE);
+        heure.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        heure.setGravity(Gravity.END);
+        TextClock date = new TextClock(this);
+        date.setFormat24Hour("EEEE d MMMM");
+        date.setFormat12Hour("EEEE d MMMM");
+        date.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        date.setTextColor(Theme.TEXTE_DOUX);
+        date.setGravity(Gravity.END);
+        horloge.addView(heure);
+        horloge.addView(date);
+        barre.addView(horloge);
+        return barre;
+    }
+
+    private BoutonZeus bouton(final boolean principal) {
+        final BoutonZeus b = new BoutonZeus(this);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTextColor(Color.WHITE);
+        b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(24), dp(11), dp(24), dp(11));
+        b.setFocusable(true);
+        b.setClickable(true);
+        b.setRayon(dp(10));
+        final GradientDrawable fond = principal
+                ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{acc, accFonce})
+                : new GradientDrawable();
+        if (!principal) fond.setColor(Theme.CARTE);
+        fond.setCornerRadius(dp(10));
+        final int bordRepos = principal ? Color.TRANSPARENT : Theme.BORD;
+        fond.setStroke(dp(principal ? 2 : 1), bordRepos);
+        b.setBackground(fond);
+        if (principal && profil == Theme.COMPLET) b.setBrillance(true);
+        b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean f) {
+                v.animate().scaleX(f ? 1.07f : 1f).scaleY(f ? 1.07f : 1f)
+                        .setDuration(profil == Theme.ECO ? 0 : 140)
+                        .setInterpolator(new OvershootInterpolator(2f)).start();
+                fond.setStroke(dp(2), f ? (principal ? 0xFFFFFFFF : acc) : bordRepos);
+                if (profil == Theme.COMPLET) {
+                    v.setElevation(f ? dp(16) : 0);
+                    if (Build.VERSION.SDK_INT >= 28) v.setOutlineSpotShadowColor(acc);
+                }
+            }
+        });
+        return b;
+    }
+
+    private View heros() {
+        LinearLayout h = new LinearLayout(this);
+        h.setOrientation(LinearLayout.VERTICAL);
+        h.setGravity(Gravity.CENTER_HORIZONTAL);
+        h.setClipChildren(false);
+
+        orbe = new OrbeView(this);
+        orbe.setCouleurs(acc, accClair);
+        orbe.setEclairs(profil != Theme.ECO);
+        h.addView(orbe, new LinearLayout.LayoutParams(dp(112), dp(112)));
+
+        salutation = texte("", 26, Color.WHITE, true);
+        salutation.setGravity(Gravity.CENTER);
+        h.addView(salutation);
+
+        sousTitre = texte("", 14, accClair, false);
+        sousTitre.setGravity(Gravity.CENTER);
+        sousTitre.setPadding(0, dp(2), 0, dp(10));
+        h.addView(sousTitre);
+
+        LinearLayout boutons = new LinearLayout(this);
+        boutons.setGravity(Gravity.CENTER);
+        boutons.setClipChildren(false);
+
+        boutonReprendre = bouton(true);
+        boutonReprendre.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                App a = parPkg.get(pkgReprendre());
+                if (a != null) lancer(a);
+            }
+        });
+        boutons.addView(boutonReprendre);
+
+        boutonTele = bouton(false);
+        boutonTele.setText("\uD83D\uDCFA  Télé");
+        boutonTele.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                for (App s : sources) {
+                    if (s.tuner) {
+                        lancer(s);
+                        return;
+                    }
+                }
+            }
+        });
+        LinearLayout.LayoutParams lpTele = new LinearLayout.LayoutParams(-2, -2);
+        lpTele.setMargins(dp(14), 0, 0, 0);
+        boutons.addView(boutonTele, lpTele);
+        h.addView(boutons);
+
+        if (profil == Theme.ECO) return h;
+        // Apparition apres l'intro
+        long delai = introEnCours ? 1250 : 100;
+        orbe.setAlpha(0f);
+        orbe.setScaleX(0.6f);
+        orbe.setScaleY(0.6f);
+        orbe.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(delai).setDuration(500)
+                .setInterpolator(new OvershootInterpolator(1.6f)).start();
+        View[] suite = {salutation, sousTitre, boutons};
+        for (int i = 0; i < suite.length; i++) {
+            suite[i].setAlpha(0f);
+            suite[i].setTranslationY(dp(16));
+            suite[i].animate().alpha(1f).translationY(0).setStartDelay(delai + 120 + i * 90L)
+                    .setDuration(420).setInterpolator(new DecelerateInterpolator()).start();
+        }
+        return h;
+    }
+
+    private void majSalutation() {
+        int hh = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String s;
+        String phrase;
+        if (hh < 6) {
+            s = "Bonne nuit";
+            phrase = "Encore un épisode, ou au lit ?";
+        } else if (hh < 12) {
+            s = "Bonjour";
+            phrase = "Un café et une série ?";
+        } else if (hh < 18) {
+            s = "Bon après-midi";
+            phrase = "Qu'est-ce qu'on lance ?";
+        } else {
+            s = "Bonsoir";
+            phrase = "Qu'est-ce qu'on regarde ce soir ?";
+        }
+        if (!prefs.getBoolean("bienvenue_vue", false)) {
+            phrase = "Bienvenue sur Zeus TV \u26A1  Ta télé respire enfin.";
+            prefs.edit().putBoolean("bienvenue_vue", true).apply();
+        }
+        String prenom = prefs.getString("prenom", "");
+        salutation.setText(s + (prenom.isEmpty() ? "" : " " + prenom) + " \uD83D\uDC4B");
+        sousTitre.setText(phrase);
+    }
+
+    private String pkgReprendre() {
+        String der = prefs.getString("derniere", null);
+        if (der != null && parPkg.containsKey(der)) return der;
+        if (parPkg.containsKey("com.netflix.ninja")) return "com.netflix.ninja";
+        if (parPkg.containsKey("com.google.android.youtube.tv")) return "com.google.android.youtube.tv";
+        return null;
+    }
+
+    private void majBoutons() {
+        String p = pkgReprendre();
+        if (p == null) {
+            boutonReprendre.setVisibility(View.GONE);
+        } else {
+            boolean der = p.equals(prefs.getString("derniere", null));
+            boutonReprendre.setText((der ? "\u25B6  Reprendre " : "\u26A1  Ouvrir ") + parPkg.get(p).nom);
+            boutonReprendre.setVisibility(View.VISIBLE);
+        }
+        boolean tuner = false;
+        for (App s : sources) if (s.tuner) tuner = true;
+        boutonTele.setVisibility(tuner ? View.VISIBLE : View.GONE);
+    }
+
+    // ================================================================ tuiles
+
+    private View tuile(final App a, int largeurDp, int hauteurDp, boolean favori) {
+        final TuileView f = new TuileView(this, acc, accClair, profil != Theme.ECO, dp(12), dp(2.5f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(largeurDp), dp(hauteurDp));
+        lp.setMargins(dp(7), dp(7), dp(7), dp(7));
+        f.setLayoutParams(lp);
+        f.setFocusable(true);
+        f.setClickable(true);
+        f.setTag((favori ? "f:" : "g:") + a.pkg);
+
+        final GradientDrawable fond = new GradientDrawable();
+        fond.setCornerRadius(dp(12));
+        fond.setColor(Theme.CARTE);
+        fond.setStroke(dp(1), Theme.BORD);
+        f.setBackground(fond);
+        f.setClipToOutline(true);
+
+        if (a.banniere) {
+            ImageView image = new ImageView(this);
+            image.setImageDrawable(a.image);
+            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(-1, -1);
+            ip.setMargins(dp(2), dp(2), dp(2), dp(2));
+            f.addView(image, ip);
+        } else {
+            LinearLayout contenu = new LinearLayout(this);
+            contenu.setOrientation(LinearLayout.VERTICAL);
+            contenu.setGravity(Gravity.CENTER);
+            FrameLayout boite = new FrameLayout(this);
+            GradientDrawable fondIcone = new GradientDrawable();
+            fondIcone.setCornerRadius(dp(9));
+            fondIcone.setColor(Theme.alpha(acc, 0x26));
+            boite.setBackground(fondIcone);
+            int taille = Math.min(hauteurDp - 40, 46);
+            ImageView image = new ImageView(this);
+            image.setImageDrawable(a.image);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            boite.setPadding(dp(7), dp(7), dp(7), dp(7));
+            boite.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            contenu.addView(boite, new LinearLayout.LayoutParams(dp(taille), dp(taille)));
+            TextView nom = texte(a.nom, 12, Color.WHITE, true);
+            nom.setSingleLine(true);
+            nom.setEllipsize(TextUtils.TruncateAt.END);
+            nom.setGravity(Gravity.CENTER);
+            nom.setPadding(dp(6), dp(6), dp(6), 0);
+            contenu.addView(nom, new LinearLayout.LayoutParams(-1, -2));
+            f.addView(contenu, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        if (a.etat != 0) {
+            View p = new View(this);
+            GradientDrawable rond = new GradientDrawable();
+            rond.setShape(GradientDrawable.OVAL);
+            rond.setColor(a.etat == 1 ? Theme.VERT : Theme.GRIS);
+            p.setBackground(rond);
+            FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(dp(8), dp(8), Gravity.TOP | Gravity.END);
+            pp.setMargins(0, dp(9), dp(9), 0);
+            f.addView(p, pp);
+            if (a.etat == 2) f.setAlpha(0.55f);
+        }
+
+        final float alphaRepos = f.getAlpha();
+        f.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean focus) {
+                v.animate().scaleX(focus ? 1.1f : 1f).scaleY(focus ? 1.1f : 1f)
+                        .alpha(focus ? 1f : alphaRepos)
+                        .setDuration(profil == Theme.ECO ? 0 : 160)
+                        .setInterpolator(focus ? new OvershootInterpolator(1.8f) : new DecelerateInterpolator())
+                        .start();
+                fond.setColor(focus ? Theme.CARTE_FOCUS : Theme.CARTE);
+                fond.setStroke(dp(1), focus ? Color.TRANSPARENT : Theme.BORD);
+                if (profil == Theme.COMPLET) {
+                    v.setElevation(focus ? dp(16) : 0);
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        v.setOutlineSpotShadowColor(acc);
+                        v.setOutlineAmbientShadowColor(acc);
+                    }
+                }
+            }
+        });
+        f.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(final View v) {
+                if (PKG_ZEUS.equals(a.pkg)) {
+                    startActivity(new Intent(MainActivity.this, ReglagesActivity.class));
+                    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+                } else {
+                    // petit "clic" visuel avant d'ouvrir
+                    v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            float s = v.isFocused() ? 1.1f : 1f;
+                            v.setScaleX(s);
+                            v.setScaleY(s);
+                            lancer(a);
+                        }
+                    }).start();
+                }
+            }
+        });
+        if (!a.pkg.startsWith("source:")) {
+            f.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    menu(a);
+                    return true;
+                }
+            });
+        }
+        return f;
+    }
+
+    private void apparition(View v, int index) {
+        if (!premierAffichage || profil == Theme.ECO) return;
+        final float alphaFinal = v.getAlpha();
+        v.setAlpha(0f);
+        v.setTranslationY(dp(22));
+        v.setScaleX(0.94f);
+        v.setScaleY(0.94f);
+        long debut = introEnCours ? 1350 : 60;
+        v.animate().alpha(alphaFinal).translationY(0).scaleX(1f).scaleY(1f)
+                .setStartDelay(debut + Math.min(index, 18) * 35L)
+                .setDuration(380).setInterpolator(new DecelerateInterpolator()).start();
+    }
+
+    // ================================================================ TV & HDMI
+
+    private void afficherSources() {
+        sources.clear();
+        if (tvm != null && prefs.getBoolean("sources", true)) {
+            List<TvInputInfo> liste;
+            try {
+                liste = tvm.getTvInputList();
+            } catch (Exception e) {
+                liste = new ArrayList<>();
+            }
+            for (TvInputInfo info : liste) {
+                App s = source(info);
+                if (s != null) sources.add(s);
+            }
+        }
+        Collections.sort(sources, new Comparator<App>() {
+            @Override
+            public int compare(App x, App y) {
+                if (x.tuner != y.tuner) return x.tuner ? -1 : 1;
+                return x.nom.compareToIgnoreCase(y.nom);
+            }
+        });
+
+        rangeeSources.removeAllViews();
+        for (App s : sources) rangeeSources.addView(tuile(s, 156, 88, false));
+        int vis = sources.isEmpty() ? View.GONE : View.VISIBLE;
+        titreSources.setVisibility(vis);
+        defilSources.setVisibility(vis);
+        majBoutons();
+    }
+
+    private App source(TvInputInfo info) {
+        try {
+            if (info.getParentId() != null) return null;
+            if (info.isHidden(this)) return null;
+            int type = info.getType();
+            boolean tuner = type == TvInputInfo.TYPE_TUNER;
+            if (tuner) {
+                int flags = info.getServiceInfo().applicationInfo.flags;
+                if ((flags & ApplicationInfo.FLAG_SYSTEM) == 0) return null;
+            } else if (!info.isPassthroughInput()) {
+                return null;
+            }
+
+            App a = new App();
+            a.pkg = "source:" + info.getId();
+            a.tuner = tuner;
+            CharSequence nom = null;
+            if (Build.VERSION.SDK_INT >= 24) nom = info.loadCustomLabel(this);
+            if (TextUtils.isEmpty(nom)) nom = info.loadLabel(this);
+            a.nom = tuner ? "Télé" : (TextUtils.isEmpty(nom) ? "HDMI" : nom.toString());
+            a.image = getResources().getDrawable(tuner ? R.drawable.ic_tv : R.drawable.ic_hdmi, getTheme());
+
+            if (tuner) {
+                a.lancement = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(info.getId()));
+            } else {
+                int st = TvInputManager.INPUT_STATE_CONNECTED;
+                try {
+                    st = tvm.getInputState(info.getId());
+                } catch (Exception ignore) {
+                }
+                a.etat = st == TvInputManager.INPUT_STATE_DISCONNECTED ? 2 : 1;
+                a.lancement = new Intent(Intent.ACTION_VIEW,
+                        TvContract.buildChannelUriForPassthroughInput(info.getId()));
+            }
+            a.lancement.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            a.secours.add(new Intent(Intent.ACTION_VIEW, TvContract.Channels.CONTENT_URI)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Intent appFab = getPackageManager().getLeanbackLaunchIntentForPackage(
+                    info.getServiceInfo().packageName);
+            if (appFab != null) a.secours.add(appFab.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return a;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ================================================================ applis
+
+    private void charger(final String focusTag) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                PackageManager pm = getPackageManager();
+                Map<String, App> map = new LinkedHashMap<>();
+                Set<String> favs = new HashSet<>(Arrays.asList(FAVORIS_DEFAUT));
+                String fs = prefs.getString("favoris", null);
+                if (fs != null) {
+                    favs.clear();
+                    favs.addAll(Arrays.asList(fs.split(",")));
+                }
+                ajouter(pm, map, Intent.CATEGORY_LEANBACK_LAUNCHER, true, favs);
+                ajouter(pm, map, Intent.CATEGORY_LAUNCHER, false, favs);
+                map.remove(getPackageName());
+                final List<App> liste = new ArrayList<>(map.values());
+                Collections.sort(liste, new Comparator<App>() {
+                    @Override
+                    public int compare(App x, App y) {
+                        return x.nom.compareToIgnoreCase(y.nom);
+                    }
+                });
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        applis.clear();
+                        applis.addAll(liste);
+                        afficher(focusTag);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void ajouter(PackageManager pm, Map<String, App> map, String categorie, boolean tv,
+                         Set<String> favs) {
+        List<ResolveInfo> res;
+        try {
+            res = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(categorie), 0);
+        } catch (Exception e) {
+            return;
+        }
+        for (ResolveInfo ri : res) {
+            String pkg = ri.activityInfo.packageName;
+            if (map.containsKey(pkg)) continue;
+            App a = new App();
+            a.pkg = pkg;
+            a.nom = String.valueOf(ri.loadLabel(pm));
+            ComponentName cn = new ComponentName(pkg, ri.activityInfo.name);
+            a.lancement = new Intent(Intent.ACTION_MAIN)
+                    .addCategory(categorie)
+                    .setComponent(cn)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            Drawable banniere = null;
+            if (tv) {
+                try {
+                    banniere = pm.getActivityBanner(cn);
+                } catch (Exception ignore) {
+                }
+                if (banniere == null) {
+                    try {
+                        banniere = ri.activityInfo.applicationInfo.loadBanner(pm);
+                    } catch (Exception ignore) {
+                    }
+                }
+            }
+            if (banniere != null) {
+                a.image = favs.contains(pkg) ? reduire(banniere, 224, 126) : reduire(banniere, 156, 88);
+                a.banniere = true;
+            } else {
+                a.image = reduire(ri.loadIcon(pm), 40, 40);
+            }
+            map.put(pkg, a);
+        }
+    }
+
+    private App appSpeciale(String pkg, String nom, Drawable image, Intent intent) {
+        App a = new App();
+        a.pkg = pkg;
+        a.nom = nom;
+        a.image = image;
+        a.lancement = intent;
+        return a;
+    }
+
+    private void afficher(String focusTag) {
+        parPkg.clear();
+        for (App a : applis) parPkg.put(a.pkg, a);
+        App reglages = appSpeciale(PKG_REGLAGES, "Paramètres",
+                getResources().getDrawable(R.drawable.ic_reglages, getTheme()),
+                new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        App zeus = appSpeciale(PKG_ZEUS, "Réglages Zeus",
+                getResources().getDrawable(R.drawable.zeus_logo, getTheme()), null);
+        parPkg.put(reglages.pkg, reglages);
+        majBoutons();
+
+        rangeeFavoris.removeAllViews();
+        int i = 0;
+        for (String pkg : favoris()) {
+            App a = parPkg.get(pkg);
+            if (a == null) continue;
+            View t = tuile(a, 224, 126, true);
+            rangeeFavoris.addView(t);
+            apparition(t, i++);
+        }
+        aideFavoris.setVisibility(rangeeFavoris.getChildCount() == 0 ? View.VISIBLE : View.GONE);
+
+        grille.removeAllViews();
+        List<App> tout = new ArrayList<>(applis);
+        tout.add(reglages);
+        tout.add(zeus);
+        LinearLayout ligne = null;
+        for (int j = 0; j < tout.size(); j++) {
+            if (j % COLONNES == 0) {
+                ligne = new LinearLayout(this);
+                ligne.setClipChildren(false);
+                ligne.setClipToPadding(false);
+                grille.addView(ligne);
+            }
+            View t = tuile(tout.get(j), 156, 88, false);
+            ligne.addView(t);
+            apparition(t, i++);
+        }
+
+        View cible = null;
+        if (focusTag != null) cible = grille.getRootView().findViewWithTag(focusTag);
+        if (cible == null && premierAffichage) {
+            if (rangeeFavoris.getChildCount() > 0) cible = rangeeFavoris.getChildAt(0);
+            else if (boutonReprendre.getVisibility() == View.VISIBLE) cible = boutonReprendre;
+            else if (grille.getChildCount() > 0) cible = ((ViewGroup) grille.getChildAt(0)).getChildAt(0);
+        }
+        if (cible != null) cible.requestFocus();
+        premierAffichage = false;
+    }
+
+    private void lancer(App a) {
+        List<Intent> essais = new ArrayList<>();
+        if (a.lancement != null) essais.add(a.lancement);
+        essais.addAll(a.secours);
+        for (Intent i : essais) {
+            try {
+                startActivity(i);
+                if (!a.pkg.startsWith("zeus.") && !a.pkg.startsWith("source:")) {
+                    prefs.edit().putString("derniere", a.pkg).apply();
+                }
+                return;
+            } catch (Exception ignore) {
+            }
+        }
+        Toast.makeText(this, "Impossible d'ouvrir " + a.nom, Toast.LENGTH_SHORT).show();
+    }
+
+    // ================================================================ favoris
+
+    private List<String> favoris() {
+        String s = prefs.getString("favoris", null);
+        if (s == null) {
+            List<String> defaut = new ArrayList<>();
+            for (String p : FAVORIS_DEFAUT) if (parPkg.containsKey(p)) defaut.add(p);
+            if (!applis.isEmpty()) enregistrer(defaut);
+            return defaut;
+        }
+        if (s.isEmpty()) return new ArrayList<>();
+        return new ArrayList<>(Arrays.asList(s.split(",")));
+    }
+
+    private void enregistrer(List<String> liste) {
+        prefs.edit().putString("favoris", TextUtils.join(",", liste)).apply();
+    }
+
+    private void menu(final App a) {
+        final List<String> favs = favoris();
+        final boolean estFavori = favs.contains(a.pkg);
+        final List<String> choix = new ArrayList<>();
+        if (estFavori) {
+            choix.add("Retirer des favoris");
+            choix.add("Déplacer vers la gauche");
+            choix.add("Déplacer vers la droite");
+        } else {
+            choix.add("Épingler en favori");
+        }
+        if (!a.pkg.startsWith("zeus.")) choix.add("Infos de l'appli");
+
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(a.nom)
+                .setItems(choix.toArray(new String[0]), (d, i) -> {
+                    String c = choix.get(i);
+                    int pos = favs.indexOf(a.pkg);
+                    String focus = "f:" + a.pkg;
+                    switch (c) {
+                        case "Épingler en favori":
+                            favs.add(a.pkg);
+                            enregistrer(favs);
+                            charger("f:" + a.pkg);
+                            return;
+                        case "Retirer des favoris":
+                            favs.remove(a.pkg);
+                            focus = "g:" + a.pkg;
+                            break;
+                        case "Déplacer vers la gauche":
+                            if (pos > 0) Collections.swap(favs, pos, pos - 1);
+                            break;
+                        case "Déplacer vers la droite":
+                            if (pos >= 0 && pos < favs.size() - 1) Collections.swap(favs, pos, pos + 1);
+                            break;
+                        default:
+                            try {
+                                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:" + a.pkg))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                            } catch (Exception ignore) {
+                            }
+                            return;
+                    }
+                    enregistrer(favs);
+                    afficher(focus);
+                })
+                .show();
+    }
+}
