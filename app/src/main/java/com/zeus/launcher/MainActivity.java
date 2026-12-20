@@ -314,7 +314,7 @@ public class MainActivity extends Activity {
     /** Demarre / arrete toutes les animations de l'accueil. */
     private void animer(boolean oui) {
         if (oui && profil != Theme.ECO) {
-            orbe.setImagesParSeconde(profil == Theme.COMPLET ? 30 : 20);
+            orbe.setImagesParSeconde(profil == Theme.COMPLET ? 30 : Theme.ramMo < 1200 ? 15 : 20);
             orbe.demarrer();
             for (Animator a : animFond) {
                 if (a.isPaused()) a.resume();
@@ -643,12 +643,23 @@ public class MainActivity extends Activity {
                 boostInstantane();
             }
         }));
-        barre.addView(boutonRond(R.drawable.ic_compte, new Runnable() {
+        View rondCompte = boutonRond(R.drawable.ic_compte, new Runnable() {
             @Override
             public void run() {
                 ReglagesActivity.ouvrirCompte(MainActivity.this);
             }
-        }));
+        });
+        String email = ReglagesActivity.compteGoogle(this);
+        if (!email.isEmpty()) {
+            // Initiale du compte Google, comme sur l'accueil Google TV
+            FrameLayout f = (FrameLayout) rondCompte;
+            f.removeAllViews();
+            TextView ini = texte(email.substring(0, 1).toUpperCase(), 16, Color.WHITE, true);
+            ini.setGravity(Gravity.CENTER);
+            f.addView(ini, new FrameLayout.LayoutParams(-1, -1));
+            f.setPadding(0, 0, 0, 0);
+        }
+        barre.addView(rondCompte);
         barre.addView(boutonRond(R.drawable.ic_reglages, new Runnable() {
             @Override
             public void run() {

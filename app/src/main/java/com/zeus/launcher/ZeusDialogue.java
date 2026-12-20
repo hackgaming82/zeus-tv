@@ -114,20 +114,20 @@ final class ZeusDialogue {
         b.setGravity(Gravity.CENTER);
         b.setFocusable(true);
         b.setClickable(true);
-        final GradientDrawable fond = principal
-                ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{acc, accFonce})
-                : new GradientDrawable();
-        if (!principal) fond.setColor(0xFF221D33);
+        final int[] repos = principal ? new int[]{accFonce, 0xFF2A1B5E} : new int[]{0xFF1B1728, 0xFF16131F};
+        final int[] focus = new int[]{Theme.alpha(acc, 0xCC), accFonce};
+        final GradientDrawable fond = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, repos);
         fond.setCornerRadius(dp(12));
-        fond.setStroke(dp(2), Color.TRANSPARENT);
+        fond.setStroke(dp(1), principal ? Theme.alpha(accClair, 0x66) : 0x1FFFFFFF);
         b.setBackground(fond);
         b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean f) {
-                if (!principal) fond.setColor(f ? acc : 0xFF221D33);
-                fond.setStroke(dp(2), f ? Color.WHITE : Color.TRANSPARENT);
-                v.animate().scaleX(f ? 1.08f : 1f).scaleY(f ? 1.08f : 1f).setDuration(110)
+                fond.setColors(f ? focus : repos);
+                fond.setStroke(dp(f ? 2 : 1), f ? accClair : (principal ? Theme.alpha(accClair, 0x66) : 0x1FFFFFFF));
+                v.animate().scaleX(f ? 1.04f : 1f).scaleY(f ? 1.04f : 1f).setDuration(110)
                         .setInterpolator(new OvershootInterpolator(2f)).start();
+                v.setElevation(f ? dp(10) : 0);
             }
         });
         return b;
@@ -169,7 +169,11 @@ final class ZeusDialogue {
 
     /** Liste de choix (menu). */
     static void liste(Activity a, String titre, String[] elements, final Choix choix) {
-        final ZeusDialogue z = new ZeusDialogue(a, titre, null, 520);
+        liste(a, titre, null, elements, choix);
+    }
+
+    static void liste(Activity a, String titre, String message, String[] elements, final Choix choix) {
+        final ZeusDialogue z = new ZeusDialogue(a, titre, message, 560);
         LinearLayout l = new LinearLayout(a);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(0, z.dp(14), 0, 0);

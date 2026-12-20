@@ -680,8 +680,23 @@ public class ReglagesActivity extends Activity {
         }
     }
 
+    /** Adresse du compte Google de la tele (donnee par Zeus Boost, ou visible directement sur les vieilles teles). */
+    static String compteGoogle(Context c) {
+        String e = c.getSharedPreferences("zeus", Context.MODE_PRIVATE).getString("compte_email", "");
+        if (e != null && !e.isEmpty()) return e;
+        try {
+            android.accounts.Account[] comptes = android.accounts.AccountManager.get(c).getAccountsByType("com.google");
+            if (comptes.length > 0) return comptes[0].name;
+        } catch (Exception ignore) {
+        }
+        return "";
+    }
+
     static void ouvrirCompte(final Activity a) {
-        ZeusDialogue.liste(a, "Compte Google", new String[]{
+        String email = compteGoogle(a);
+        ZeusDialogue.liste(a, "Compte Google", email.isEmpty()
+                ? "Compte pas encore détecté : relance Zeus Boost sur PC pour que Zeus le voie."
+                : "Connecté : " + email, new String[]{
                 "Se connecter / ajouter un compte Google",
                 "Gérer mes comptes (déconnexion, synchro)"}, new ZeusDialogue.Choix() {
             @Override
@@ -779,8 +794,10 @@ public class ReglagesActivity extends Activity {
         remplirRapides();
 
         liste.addView(section("COMPTE ET RÉSEAU"));
+        String email = compteGoogle(this);
         liste.addView(ligne("compte", R.drawable.ic_compte, "Compte Google",
-                "Se connecter, changer de compte, gérer la synchronisation", null, new Runnable() {
+                email.isEmpty() ? "Se connecter, changer de compte, gérer la synchronisation" : email,
+                email.isEmpty() ? null : "Connecté \u2713", new Runnable() {
                     @Override
                     public void run() {
                         ouvrirCompte(ReglagesActivity.this);
@@ -928,6 +945,20 @@ public class ReglagesActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
+        boolean refuse = res.length == 0;
+        for (int x : res) if (x != PackageManager.PERMISSION_GRANTED) refuse = true;
+        if (refuse) {
+            ZeusDialogue.message(this, "Autorisation pas accordée",
+                    "Ta télé n'a pas affiché la demande, ou elle a été refusée.\n\n"
+                            + "Le plus simple : Zeus Boost sur PC (choix 1) donne tout d'un coup.\n"
+                            + "Sinon : dans la fiche de Zeus, va dans « Autorisations » et active-les.",
+                    new String[]{"Ouvrir la fiche de Zeus", "Plus tard"}, new ZeusDialogue.Choix() {
+                        @Override
+                        public void choisi(int i) {
+                            if (i == 0) ouvrirFiche(getPackageName());
+                        }
+                    });
+        }
         if (mode.equals("wifi")) scanWifi();
         View f = getCurrentFocus();
         index = 1000;

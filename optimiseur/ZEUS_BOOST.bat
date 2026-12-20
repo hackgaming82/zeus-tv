@@ -314,8 +314,17 @@ if ($zeusOk) {
     if ($sdk -ge 31) { $droits += 'android.permission.BLUETOOTH_SCAN'; $droits += 'android.permission.BLUETOOTH_CONNECT' }
     foreach ($d in $droits) { Sh ("pm grant " + $ZEUS + " " + $d) | Out-Null }
     Sh ("appops set " + $ZEUS + " WRITE_SETTINGS allow") | Out-Null
+    Sh ("pm grant " + $ZEUS + " android.permission.GET_ACCOUNTS") | Out-Null
     Noter 'droits' ($droits -join ',')
     Ok 'Zeus a toutes ses autorisations (reglages, Wi-Fi, Bluetooth)'
+
+    # Compte Google de la tele -> Zeus (Android le cache aux applis ; l'adresse reste sur la tele)
+    $comptes = Sh 'dumpsys account'
+    if ($comptes -match 'Account \{name=([^,\s]+), type=com\.google\}') {
+        $email = $Matches[1]
+        Sh ("am broadcast -a com.zeus.launcher.COMPTE -n " + $ZEUS + "/.CompteReceiver --es email " + $email) | Out-Null
+        Ok ("Compte Google detecte : " + $email)
+    }
 
     # Tous les accueils installes sur la tele (Google TV, TCL, Xiaomi PatchWall, Sony...)
     $accueilsTele = @($ACCUEILS)
