@@ -65,12 +65,16 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Renommer
-        run: cp app/build/outputs/apk/release/*.apk Zeus-TV.apk
+        run: |
+          cp app/build/outputs/apk/release/*.apk Zeus-TV.apk
+          cp wifi/build/outputs/apk/release/*.apk Zeus-WiFi.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: Zeus-TV-apk
-          path: Zeus-TV.apk
+          path: |
+            Zeus-TV.apk
+            Zeus-WiFi.apk
 
       - name: Publier / joindre l'APK a la release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -78,11 +82,13 @@ jobs:
         with:
           files: |
             Zeus-TV.apk
+            Zeus-WiFi.apk
             optimiseur/ZEUS_BOOST.bat
           name: Zeus TV ${{ github.ref_name }}
           body: |
             ## Deux fichiers, au choix
             - **Zeus-TV.apk** : l'appli pour la télé (clé USB, Downloader, ou mise à jour automatique depuis Zeus).
+            - **Zeus-WiFi.apk** : petit module invisible pour se connecter au Wi-Fi sans l'écran gris d'Android (installé tout seul par Zeus Boost, ou depuis l'écran Wi-Fi de Zeus).
             - **ZEUS_BOOST.bat** : facultatif, sur un PC Windows de la même box. Double-clic, choix 1 : allège la télé à fond et donne toutes les autorisations à Zeus. Choix 2 : tout remettre comme avant.
           generate_release_notes: true
 
@@ -95,9 +101,11 @@ jobs:
           name: Zeus TV v${{ env.ZEUS_VERSION_NAME }}
           files: |
             Zeus-TV.apk
+            Zeus-WiFi.apk
             optimiseur/ZEUS_BOOST.bat
           body: |
             ## Deux fichiers, au choix
             - **Zeus-TV.apk** : l'appli pour la télé (clé USB, Downloader, ou mise à jour automatique depuis Zeus).
+            - **Zeus-WiFi.apk** : petit module invisible pour se connecter au Wi-Fi sans l'écran gris d'Android (installé tout seul par Zeus Boost, ou depuis l'écran Wi-Fi de Zeus).
             - **ZEUS_BOOST.bat** : facultatif, sur un PC Windows de la même box. Double-clic, choix 1 : allège la télé à fond et donne toutes les autorisations à Zeus. Choix 2 : tout remettre comme avant.
           generate_release_notes: true

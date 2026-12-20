@@ -17,6 +17,11 @@
     <!-- Wi-Fi Zeus : voir les reseaux et proposer une connexion -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- Module Wi-Fi de Zeus (meme cle) : connexion sans fenetre grise -->
+    <permission
+        android:name="com.zeus.permission.WIFI"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.zeus.permission.WIFI" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
@@ -40,6 +45,7 @@
 
     <!-- Pour voir les applis installees (Android 11+) -->
     <queries>
+        <package android:name="com.zeus.wifi" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />

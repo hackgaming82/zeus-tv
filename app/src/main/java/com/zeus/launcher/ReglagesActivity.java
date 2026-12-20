@@ -1798,6 +1798,16 @@ public class ReglagesActivity extends Activity {
                         scanWifi();
                     }
                 }));
+        if (Build.VERSION.SDK_INT >= 29 && !MajZeus.moduleWifi(this)) {
+            liste.addView(ligne("modulewifi", R.drawable.ic_eclair, "Se connecter sans écran gris",
+                    "Installe le module Wi-Fi Zeus (une seule fois, quelques Ko)", "Installer",
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            MajZeus.installerModuleWifi(ReglagesActivity.this);
+                        }
+                    }));
+        }
         liste.addView(ligne("wifiandroid", R.drawable.ic_tout, "Réglages Wi-Fi avancés",
                 "Oublier un réseau, IP fixe, proxy (écran d'Android)", null,
                 vers("Réseau et Internet", new Intent(Settings.ACTION_WIFI_SETTINGS))));
@@ -1846,8 +1856,28 @@ public class ReglagesActivity extends Activity {
         }, 8000);
     }
 
-    @SuppressWarnings("deprecation")
+    private String mdpVoulu;
+    private boolean wpa3Voulu;
+
     private void connecterWifi(String ssid, String mdp, boolean wpa3) {
+        // Module Wi-Fi Zeus present : connexion directe, sans la fenetre grise d'Android
+        if (Build.VERSION.SDK_INT >= 29 && MajZeus.moduleWifi(this)) {
+            ssidVoulu = ssid;
+            mdpVoulu = mdp;
+            wpa3Voulu = wpa3;
+            try {
+                Intent i = new Intent("com.zeus.wifi.CONNECTER").setPackage(MajZeus.MODULE_WIFI)
+                        .putExtra("ssid", ssid).putExtra("mdp", mdp).putExtra("wpa3", wpa3);
+                startActivityForResult(i, 8);
+                return;
+            } catch (Exception ignore) {
+            }
+        }
+        connecterWifiSysteme(ssid, mdp, wpa3);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void connecterWifiSysteme(String ssid, String mdp, boolean wpa3) {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 WifiNetworkSuggestion.Builder b = new WifiNetworkSuggestion.Builder().setSsid(ssid);
@@ -1902,6 +1932,16 @@ public class ReglagesActivity extends Activity {
         super.onActivityResult(code, res, data);
         if (resultatCompte(this, code, res, data)) {
             recreate();
+            return;
+        }
+        if (code == 8) {
+            if (res == RESULT_OK) {
+                ZeusDialogue.bulle(this, "\u26A1 Connexion à « " + ssidVoulu + " »...");
+                verifierBascule(ssidVoulu);
+            } else {
+                // Android a refuse la voie directe (reseau deja enregistre par la tele...) : voie classique
+                connecterWifiSysteme(ssidVoulu, mdpVoulu, wpa3Voulu);
+            }
             return;
         }
         if (code == 7) {

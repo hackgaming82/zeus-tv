@@ -292,6 +292,20 @@ if ($apk -and (Test-Path $apk)) {
         if ($r -match 'Success') { $zeusOk = $true; Ok 'Zeus TV installe' }
     }
 }
+# Module Wi-Fi de Zeus (connexion sans ecran gris)
+$apkWifi = Join-Path $dossier 'Zeus-WiFi.apk'
+if (-not (Test-Path $apkWifi)) {
+    $apkWifi = Join-Path $donnees 'Zeus-WiFi.apk'
+    try {
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -Uri ($APK_URL -replace 'Zeus-TV\.apk$', 'Zeus-WiFi.apk') -OutFile $apkWifi -UseBasicParsing
+    } catch { $apkWifi = '' }
+}
+if ($apkWifi -and (Test-Path $apkWifi)) {
+    $r = Adb install -r $apkWifi
+    if ($r -match 'UPDATE_INCOMPATIBLE|signatures') { Adb uninstall com.zeus.wifi | Out-Null; $r = Adb install $apkWifi }
+    if ($r -match 'Success') { Ok 'Module Wi-Fi Zeus installe (plus d ecran gris pour le Wi-Fi)' }
+}
 if (-not $zeusOk) {
     if ((Sh "pm list packages $ZEUS") -match $ZEUS) { $zeusOk = $true; Ok 'Zeus TV deja installe' }
     else { Alerte 'Zeus TV pas installe (mets Zeus-TV.apk a cote de ce fichier). On continue sans.' }

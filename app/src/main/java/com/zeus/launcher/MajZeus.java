@@ -58,7 +58,14 @@ final class MajZeus {
             if (version.isEmpty() || assets == null) return null;
             for (int i = 0; i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
-                if (a.optString("name", "").endsWith(".apk")) {
+                if (a.optString("name", "").equals("Zeus-TV.apk")) {
+                    return new String[]{version, a.optString("browser_download_url")};
+                }
+            }
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject a = assets.getJSONObject(i);
+                String nom = a.optString("name", "");
+                if (nom.endsWith(".apk") && !nom.equals("Zeus-WiFi.apk")) {
                     return new String[]{version, a.optString("browser_download_url")};
                 }
             }
@@ -110,10 +117,31 @@ final class MajZeus {
     }
 
     /** Telecharge et installe la nouvelle version (la tele demande une confirmation). */
+    static final String MODULE_WIFI = "com.zeus.wifi";
+    static final String URL_MODULE_WIFI =
+            "https://github.com/" + DEPOT + "/releases/latest/download/Zeus-WiFi.apk";
+
+    static boolean moduleWifi(Context c) {
+        try {
+            c.getPackageManager().getPackageInfo(MODULE_WIFI, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static void installerModuleWifi(Activity a) {
+        installerUrl(a, URL_MODULE_WIFI, MODULE_WIFI, "le module Wi-Fi Zeus");
+    }
+
     static void installer(final Activity a, final SharedPreferences p) {
         final String url = p.getString("maj_url", "");
         final String version = p.getString("maj_version", "");
         if (url.isEmpty()) return;
+        installerUrl(a, url, a.getPackageName(), "Zeus " + version);
+    }
+
+    private static void installerUrl(final Activity a, final String url, final String paquet, String nom) {
 
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             Toast.makeText(a, "Autorise Zeus à installer ses mises à jour, puis reviens avec Retour",
@@ -126,7 +154,7 @@ final class MajZeus {
             return;
         }
 
-        Toast.makeText(a, "\u26A1 Téléchargement de Zeus " + version + "...", Toast.LENGTH_LONG).show();
+        Toast.makeText(a, "\u26A1 Téléchargement de " + nom + "...", Toast.LENGTH_LONG).show();
         final Context app = a.getApplicationContext();
         final Handler ui = new Handler(Looper.getMainLooper());
         new Thread(new Runnable() {
@@ -137,7 +165,7 @@ final class MajZeus {
                     PackageInstaller pi = app.getPackageManager().getPackageInstaller();
                     PackageInstaller.SessionParams params =
                             new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                    params.setAppPackageName(app.getPackageName());
+                    params.setAppPackageName(paquet);
                     int id = pi.createSession(params);
                     session = pi.openSession(id);
 
