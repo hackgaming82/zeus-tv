@@ -1806,6 +1806,46 @@ public class ReglagesActivity extends Activity {
         if (cible != null) cible.requestFocus();
     }
 
+    private String ssidVoulu;
+
+    @SuppressWarnings("deprecation")
+    private String ssidConnecte() {
+        try {
+            return wifi().getConnectionInfo().getSSID().replace("\"", "");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Android a enregistre le reseau mais reste parfois sur l'ancien : on propose de basculer. */
+    private void verifierBascule(final String ssid) {
+        liste.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || ssid == null) return;
+                if (ssid.equals(ssidConnecte())) {
+                    ZeusDialogue.bulle(ReglagesActivity.this, "\u2713 Connecté à « " + ssid + " »");
+                    rafraichir("wifiactuel");
+                    return;
+                }
+                ZeusDialogue.liste(ReglagesActivity.this, "Wi-Fi",
+                        "« " + ssid + " » est enregistré, mais la télé reste sur l'ancien réseau ou n'arrive pas à s'y "
+                                + "connecter. Android ne laisse pas une appli forcer le changement : dans sa liste, "
+                                + "choisis « " + ssid + " » (plus besoin du mot de passe). Si ça échoue encore, "
+                                + "le réseau est trop récent pour la télé (WPA3, Wi-Fi 6 GHz).",
+                        new String[]{"Ouvrir la liste Wi-Fi d'Android", "Rester comme ça"},
+                        new ZeusDialogue.Choix() {
+                            @Override
+                            public void choisi(int index) {
+                                if (index == 0) ouvrirPremier(ReglagesActivity.this, "Réseau et Internet",
+                                        new Intent(Settings.ACTION_WIFI_SETTINGS));
+                                else rafraichir("wifiactuel");
+                            }
+                        });
+            }
+        }, 8000);
+    }
+
     @SuppressWarnings("deprecation")
     private void connecterWifi(String ssid, String mdp, boolean wpa3) {
         try {
@@ -1820,6 +1860,7 @@ public class ReglagesActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 30) {
                     // Enregistre le reseau comme si tu l'avais ajoute toi-meme (Android confirme une fois)
                     try {
+                        ssidVoulu = ssid;
                         Intent i = new Intent(Settings.ACTION_WIFI_ADD_NETWORKS);
                         i.putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, l);
                         startActivityForResult(i, 7);
@@ -1864,13 +1905,12 @@ public class ReglagesActivity extends Activity {
             return;
         }
         if (code == 7) {
-            ZeusDialogue.bulle(this, res == RESULT_OK ? "\u2713 Réseau enregistré : connexion..." : "Réseau non ajouté");
-            liste.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    if (!isFinishing()) rafraichir("wifiactuel");
-                }
-            }, 5000);
+            if (res == RESULT_OK) {
+                ZeusDialogue.bulle(this, "\u2713 Réseau enregistré : connexion...");
+                verifierBascule(ssidVoulu);
+            } else {
+                ZeusDialogue.bulle(this, "Réseau non ajouté");
+            }
         }
     }
 
