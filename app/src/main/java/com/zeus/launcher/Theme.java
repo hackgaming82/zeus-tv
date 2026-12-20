@@ -69,8 +69,9 @@ final class Theme {
             String choix = p.getString("animations", "auto");
             if (choix.equals("on")) return COMPLET;
             if (choix.equals("off")) return ECO;
-            if (am.isLowRamDevice() || ramMo < 1700) return ECO;
-            if (ramMo < 2600) return LEGER;
+            // Les animations de Zeus sont legeres : seulement coupees sur les toutes petites teles.
+            if (ramMo < 1200) return ECO;
+            if (am.isLowRamDevice() || ramMo < 2600) return LEGER;
             return COMPLET;
         } catch (Exception e) {
             return LEGER;

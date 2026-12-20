@@ -77,6 +77,18 @@ public class ReglagesActivity extends Activity {
         nettoyage = "nettoyage".equals(getIntent().getStringExtra("mode"));
         setContentView(construire());
         remplir(etat != null ? etat.getString("focus") : getIntent().getStringExtra("focus"));
+        if (!nettoyage) {
+            MajZeus.verifierEnFond(prefs, new Runnable() {
+                @Override
+                public void run() {
+                    if (MajZeus.dispo(prefs) && !isFinishing()) {
+                        View f = getCurrentFocus();
+                        index = 1000;
+                        remplir(f != null && f.getTag() != null ? f.getTag().toString() : null);
+                    }
+                }
+            }, true);
+        }
     }
 
     @Override
@@ -452,7 +464,7 @@ public class ReglagesActivity extends Activity {
         final boolean majDispo = MajZeus.dispo(prefs);
         liste.addView(ligne("maj", R.drawable.ic_reset, majDispo ? "Mettre à jour Zeus" : "Mises à jour",
                 majDispo ? "La version " + prefs.getString("maj_version", "") + " est prête, par le Wi-Fi"
-                        : "Zeus vérifie tout seul une fois par jour",
+                        : "Zeus vérifie tout seul, toutes les heures",
                 majDispo ? "\u26A1 Installer" : "Vérifier", new Runnable() {
                     @Override
                     public void run() {

@@ -119,6 +119,7 @@ public class MainActivity extends Activity {
         String pkg;
         String nom;
         Drawable image;
+        Bitmap rendu;      // banniere ou icone deja a la bonne taille
         boolean banniere;
         Intent lancement;
         List<Intent> secours = new ArrayList<>();
@@ -353,17 +354,19 @@ public class MainActivity extends Activity {
     }
 
     /** Redessine une image a la taille exacte de la tuile (4x moins de RAM qu'une banniere brute). */
-    private Drawable reduire(Drawable d, int largeurDp, int hauteurDp) {
+    private Bitmap rendre(Drawable d, int largeurDp, int hauteurDp) {
         if (d == null) return null;
         try {
             int w = dp(largeurDp), h = dp(hauteurDp);
             Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            b.setDensity(Bitmap.DENSITY_NONE);
             Canvas c = new Canvas(b);
+            c.setDensity(Bitmap.DENSITY_NONE);
             d.setBounds(0, 0, w, h);
             d.draw(c);
-            return new BitmapDrawable(getResources(), b);
+            return b;
         } catch (Throwable t) {
-            return d;
+            return null;
         }
     }
 
@@ -791,9 +794,15 @@ public class MainActivity extends Activity {
         f.setClipToOutline(true);
 
         if (a.banniere) {
-            ImageView image = new ImageView(this);
-            image.setImageDrawable(a.image);
-            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            View image;
+            if (a.rendu != null) {
+                image = new ImageRemplie(this, a.rendu);
+            } else {
+                ImageView iv = new ImageView(this);
+                iv.setImageDrawable(a.image);
+                iv.setScaleType(ImageView.ScaleType.FIT_XY);
+                image = iv;
+            }
             FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(-1, -1);
             ip.setMargins(dp(2), dp(2), dp(2), dp(2));
             f.addView(image, ip);
@@ -807,9 +816,15 @@ public class MainActivity extends Activity {
             fondIcone.setColor(Theme.alpha(acc, 0x26));
             boite.setBackground(fondIcone);
             int taille = Math.min(hauteurDp - 40, 46);
-            ImageView image = new ImageView(this);
-            image.setImageDrawable(a.image);
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            View image;
+            if (a.rendu != null) {
+                image = new ImageRemplie(this, a.rendu);
+            } else {
+                ImageView iv = new ImageView(this);
+                iv.setImageDrawable(a.image);
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                image = iv;
+            }
             boite.setPadding(dp(7), dp(7), dp(7), dp(7));
             boite.addView(image, new FrameLayout.LayoutParams(-1, -1));
             contenu.addView(boite, new LinearLayout.LayoutParams(dp(taille), dp(taille)));
@@ -861,16 +876,7 @@ public class MainActivity extends Activity {
                     startActivity(new Intent(MainActivity.this, ReglagesActivity.class));
                     overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
                 } else {
-                    // petit "clic" visuel avant d'ouvrir
-                    v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction(new Runnable() {
-                        @Override
-                        public void run() {
-                            float s = v.isFocused() ? 1.1f : 1f;
-                            v.setScaleX(s);
-                            v.setScaleY(s);
-                            lancer(a);
-                        }
-                    }).start();
+                    lancer(a);
                 }
             }
         });
@@ -931,6 +937,42 @@ public class MainActivity extends Activity {
         majBoutons();
     }
 
+    // Applis "TV en direct" des fabricants (les noms inconnus sont simplement ignores)
+    private static final String[] APPLIS_TELE = {
+            "com.mediatek.wwtv.tvcenter",      // TCL, Thomson, Philips, Sharp... (puce MediaTek)
+            "com.tcl.tvweishi", "com.tcl.tv", "com.tcl.livetv",
+            "com.sony.dtv.tvx",                // Sony
+            "org.droidtv.playtv",              // Philips
+            "com.xiaomi.mitv.tvplayer",        // Xiaomi
+            "com.hisense.tv", "com.jamdeo.tv.livetv",
+            "com.google.android.tv",           // Chaines en direct (Google)
+    };
+
+    private List<Intent> intentsTele() {
+        List<Intent> liste = new ArrayList<>();
+        PackageManager pm = getPackageManager();
+        for (String p : APPLIS_TELE) {
+            Intent i = pm.getLeanbackLaunchIntentForPackage(p);
+            if (i == null) i = pm.getLaunchIntentForPackage(p);
+            if (i != null) liste.add(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+        // Sinon : une appli dont le nom ressemble a la TV en direct
+        try {
+            for (ResolveInfo ri : pm.queryIntentActivities(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0)) {
+                String nom = String.valueOf(ri.loadLabel(pm)).toLowerCase();
+                if (nom.matches(".*(live ?tv|tv en direct|t\u00e9l\u00e9|tele|cha\u00eenes|chaines|channels|tv center|watch tv).*")
+                        || nom.equals("tv")) {
+                    liste.add(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                            .setComponent(new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return liste;
+    }
+
     private App source(TvInputInfo info) {
         try {
             if (info.getParentId() != null) return null;
@@ -954,7 +996,13 @@ public class MainActivity extends Activity {
             a.image = getResources().getDrawable(tuner ? R.drawable.ic_tv : R.drawable.ic_hdmi, getTheme());
 
             if (tuner) {
-                a.lancement = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(info.getId()));
+                List<Intent> tele = intentsTele();
+                a.lancement = tele.isEmpty()
+                        ? new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(info.getId()))
+                        : tele.remove(0);
+                a.secours.addAll(tele);
+                a.secours.add(new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(info.getId()))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } else {
                 int st = TvInputManager.INPUT_STATE_CONNECTED;
                 try {
@@ -1047,10 +1095,13 @@ public class MainActivity extends Activity {
                 }
             }
             if (banniere != null) {
-                a.image = favs.contains(pkg) ? reduire(banniere, 224, 126) : reduire(banniere, 156, 88);
+                a.rendu = favs.contains(pkg) ? rendre(banniere, 224, 126) : rendre(banniere, 156, 88);
+                if (a.rendu == null) a.image = banniere;
                 a.banniere = true;
             } else {
-                a.image = reduire(ri.loadIcon(pm), 40, 40);
+                Drawable icone = ri.loadIcon(pm);
+                a.rendu = rendre(icone, 40, 40);
+                if (a.rendu == null) a.image = icone;
             }
             map.put(pkg, a);
         }

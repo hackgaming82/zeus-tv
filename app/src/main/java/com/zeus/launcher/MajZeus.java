@@ -24,14 +24,14 @@ import java.net.URL;
 
 /**
  * Mises a jour de Zeus par le Wi-Fi, depuis les "Releases" GitHub.
- * Verifie au plus une fois par jour (une seule petite requete), telecharge
+ * Verifie au plus une fois par heure (une seule petite requete), telecharge
  * l'APK seulement si la personne accepte, puis l'installe avec l'installateur d'Android.
  */
 final class MajZeus {
 
     static final String DEPOT = "hackgaming82/zeus-tv";
     private static final String API = "https://api.github.com/repos/" + DEPOT + "/releases/latest";
-    private static final long UN_JOUR = 20L * 60 * 60 * 1000;   // 20 h
+    private static final long UN_JOUR = 60L * 60 * 1000;   // 1 h entre deux verifications
 
     private MajZeus() {
     }
@@ -89,7 +89,7 @@ final class MajZeus {
         return !v.isEmpty() && plusRecente(v, Theme.VERSION);
     }
 
-    /** Verification discrete, au plus une fois par jour. */
+    /** Verification discrete, au plus une fois par heure. */
     static void verifierEnFond(final SharedPreferences p, final Runnable apres, boolean forcer) {
         final long maintenant = System.currentTimeMillis();
         if (!forcer && maintenant - p.getLong("maj_verif", 0) < UN_JOUR) {
