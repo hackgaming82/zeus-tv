@@ -66,9 +66,15 @@ Pas compatible : Samsung (Tizen), LG (webOS), Hisense VIDAA, Panasonic, Roku (ce
 
 Pour revenir à l'accueil d'origine : Paramètres → Accessibilité → désactive « Zeus TV : bouton Home ».
 
-### Mode avancé (optionnel, avec un PC)
+### Zeus Boost : le vrai gain, en un double-clic sur PC (optionnel, une fois par télé)
 
-Le dossier [`optimiseur`](optimiseur) contient un programme pour PC qui va plus loin (applis du fabricant, limite de mémoire, recompilation des applis). Voir [GUIDE.md](GUIDE.md).
+L'appli seule ne peut pas toucher au système (règle d'Android). **Zeus Boost** le fait, sans rien installer :
+
+1. Sur la télé : Paramètres → Système → À propos → appuie 7 fois sur **Build**, puis Options pour les développeurs → **Débogage USB**.
+2. Sur un PC Windows (même box) : télécharge [`optimiseur/ZEUS_BOOST.bat`](optimiseur/ZEUS_BOOST.bat) et double-clique dessus.
+3. Il trouve la télé tout seul. Sur la télé, coche **Toujours autoriser** → OK. Choisis **1**.
+
+Il installe Zeus, coupe l'accueil d'origine et les services inutiles, accélère les menus, empêche les applis de tourner en fond, règle la mémoire, puis redémarre la télé. **Choix 2 = tout remettre comme avant.**
 
 ## Publier une nouvelle version
 

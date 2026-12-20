@@ -25,8 +25,13 @@ Pour revenir à l'accueil d'origine : Paramètres → Accessibilité → désact
 ⚠️ La clé de signature (secrets `ZEUS_KEYSTORE` et `ZEUS_KEY_PASSWORD`) ne doit jamais changer :
 sans elle, les mises à jour sont refusées par les télés. Garde une copie du fichier de la clé.
 
-## Mode avancé (optionnel, avec un PC)
+## Zeus Boost (PC Windows, une fois par télé) : le vrai gain
 
-Le dossier `optimiseur` va plus loin que l'appli (applis du fabricant, limite de mémoire,
-recompilation des applis, test de vitesse). Il faut Python et les Platform-Tools :
-voir les instructions au début de `optimiseur_tele_android.py`.
+1. Télé : Paramètres → Système → À propos → 7 fois sur **Build** → Options pour les développeurs → **Débogage USB**.
+2. PC (même box) : double-clic sur **`optimiseur/ZEUS_BOOST.bat`**. Rien à installer.
+3. Il trouve la télé tout seul → sur la télé : **Toujours autoriser** → OK → choisis **1**.
+4. La télé redémarre directement sur Zeus.
+
+**Choix 2** = tout remettre comme avant.
+
+(Mode expert : `optimiseur_tele_android.py`, plus de réglages, demande Python.)
