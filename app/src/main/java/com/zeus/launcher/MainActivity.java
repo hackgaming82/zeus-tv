@@ -58,6 +58,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -363,6 +364,13 @@ public class MainActivity extends Activity {
     private TextView etiquette(String s) {
         TextView t = texte(s, 11, Theme.TEXTE_DOUX, true);
         t.setLetterSpacing(0.18f);
+        GradientDrawable trait = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{accClair, acc});
+        trait.setCornerRadius(dp(2));
+        trait.setBounds(0, 0, dp(4), dp(14));
+        t.setCompoundDrawables(trait, null, null, null);
+        t.setCompoundDrawablePadding(dp(9));
+        t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(10), dp(18), 0, dp(2));
         return t;
     }
@@ -389,6 +397,18 @@ public class MainActivity extends Activity {
     }
 
     /** Redessine une image a la taille exacte de la tuile (4x moins de RAM qu'une banniere brute). */
+    /** Banniere de l'appli dans sa meilleure definition (evite le flou sur les tuiles). */
+    private Drawable banniereHD(PackageManager pm, android.content.pm.ActivityInfo ai) {
+        try {
+            int res = ai.banner != 0 ? ai.banner : ai.applicationInfo.banner;
+            if (res == 0) return null;
+            android.content.res.Resources r = pm.getResourcesForApplication(ai.applicationInfo);
+            return r.getDrawableForDensity(res, android.util.DisplayMetrics.DENSITY_XXXHIGH, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private Bitmap rendre(Drawable d, int largeurDp, int hauteurDp) {
         if (d == null) return null;
         try {
@@ -397,8 +417,21 @@ public class MainActivity extends Activity {
             b.setDensity(Bitmap.DENSITY_NONE);
             Canvas c = new Canvas(b);
             c.setDensity(Bitmap.DENSITY_NONE);
-            d.setBounds(0, 0, w, h);
-            d.draw(c);
+            if (d instanceof android.graphics.drawable.BitmapDrawable
+                    && ((android.graphics.drawable.BitmapDrawable) d).getBitmap() != null) {
+                Bitmap src = ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+                if (src.getWidth() > w * 2) {
+                    // Gros ecart de taille : on reduit en deux fois pour eviter le crenelage
+                    src = Bitmap.createScaledBitmap(src, w * 2, Math.max(1, h * 2), true);
+                }
+                android.graphics.Paint p = new android.graphics.Paint(
+                        android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG
+                                | android.graphics.Paint.DITHER_FLAG);
+                c.drawBitmap(src, null, new android.graphics.Rect(0, 0, w, h), p);
+            } else {
+                d.setBounds(0, 0, w, h);
+                d.draw(c);
+            }
             return b;
         } catch (Throwable t) {
             return null;
@@ -569,6 +602,8 @@ public class MainActivity extends Activity {
 
     private View barreDuHaut() {
         LinearLayout barre = new LinearLayout(this);
+        barre.setClipChildren(false);
+        barre.setClipToPadding(false);
         barre.setGravity(Gravity.CENTER_VERTICAL);
 
         ImageView mini = new ImageView(this);
@@ -637,13 +672,26 @@ public class MainActivity extends Activity {
         pm.setMargins(0, 0, dp(14), 0);
         barre.addView(pastilleMaj, pm);
 
-        barre.addView(boutonRond(R.drawable.ic_micro, new Runnable() {
+        LinearLayout capsule = new LinearLayout(this);
+        capsule.setGravity(Gravity.CENTER_VERTICAL);
+        capsule.setClipChildren(false);
+        capsule.setClipToPadding(false);
+        capsule.setPadding(dp(4), dp(3), dp(4), dp(3));
+        GradientDrawable fondCapsule = new GradientDrawable();
+        fondCapsule.setCornerRadius(dp(30));
+        fondCapsule.setColor(0x1AFFFFFF);
+        fondCapsule.setStroke(dp(1), 0x22FFFFFF);
+        capsule.setBackground(fondCapsule);
+        LinearLayout.LayoutParams lcap = new LinearLayout.LayoutParams(-2, -2);
+        lcap.setMargins(0, 0, dp(14), 0);
+        barre.addView(capsule, lcap);
+        capsule.addView(boutonRond(R.drawable.ic_micro, new Runnable() {
             @Override
             public void run() {
                 ReglagesActivity.rechercheGoogle(MainActivity.this);
             }
         }));
-        barre.addView(boutonRond(R.drawable.ic_eclair, new Runnable() {
+        capsule.addView(boutonRond(R.drawable.ic_eclair, new Runnable() {
             @Override
             public void run() {
                 boostInstantane();
@@ -665,8 +713,8 @@ public class MainActivity extends Activity {
             f.addView(ini, new FrameLayout.LayoutParams(-1, -1));
             f.setPadding(0, 0, 0, 0);
         }
-        barre.addView(rondCompte);
-        barre.addView(boutonRond(R.drawable.ic_reglages, new Runnable() {
+        capsule.addView(rondCompte);
+        capsule.addView(boutonRond(R.drawable.ic_reglages, new Runnable() {
             @Override
             public void run() {
                 ouvrirParametres();
@@ -873,22 +921,75 @@ public class MainActivity extends Activity {
     }
 
     private void majSalutation() {
-        int hh = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        String s;
-        String phrase;
+        Calendar cal = Calendar.getInstance();
+        int hh = cal.get(Calendar.HOUR_OF_DAY);
+        int jour = cal.get(Calendar.DAY_OF_WEEK);
+        int mois = cal.get(Calendar.MONTH) + 1;
+        int date = cal.get(Calendar.DAY_OF_MONTH);
+        boolean weekend = jour == Calendar.SATURDAY || jour == Calendar.SUNDAY;
+        String s = hh < 6 ? "Bonsoir" : hh < 12 ? "Bonjour" : hh < 18 ? "Bon après-midi" : "Bonsoir";
+
+        // Petit repertoire de phrases : on garde toutes celles qui collent au moment, puis on en tire une
+        List<String> p = new ArrayList<>();
         if (hh < 6) {
-            s = "Bonsoir";      // "Bonne nuit" est garde pour l'ecran de veille
-            phrase = "Encore un épisode, ou au lit ?";
+            p.add("Encore un épisode, ou au lit ?");
+            p.add("Les meilleures séries se regardent tard \uD83C\uDF19");
+            p.add("Promis, c'est le dernier épisode ?");
+        } else if (hh < 9) {
+            p.add("Un café et c'est parti \u2615");
+            p.add("Debout de bonne heure, respect.");
+            p.add("Les infos ou un dessin animé ?");
         } else if (hh < 12) {
-            s = "Bonjour";
-            phrase = "Un café et une série ?";
+            p.add("Un café et une série ?");
+            p.add("Belle matinée pour se poser.");
+        } else if (hh < 14) {
+            p.add("Bon appétit ! On lance quoi pendant le repas ?");
+            p.add("Pause déj', pause série.");
         } else if (hh < 18) {
-            s = "Bon après-midi";
-            phrase = "Qu'est-ce qu'on lance ?";
+            p.add("Qu'est-ce qu'on lance ?");
+            p.add("Un film pour l'après-midi ?");
+        } else if (hh < 21) {
+            p.add("Qu'est-ce qu'on regarde ce soir ?");
+            p.add("Installe-toi, Zeus s'occupe du reste.");
+            p.add("Soirée film, soirée série ?");
         } else {
-            s = "Bonsoir";
-            phrase = "Qu'est-ce qu'on regarde ce soir ?";
+            p.add("Qu'est-ce qu'on regarde ce soir ?");
+            p.add("Un dernier film avant de dormir ?");
+            p.add("Plaid, canapé, télé \uD83D\uDECB\uFE0F");
         }
+        if (hh >= 6) {
+            if (jour == Calendar.MONDAY) p.add("Courage pour la semaine \uD83D\uDCAA");
+            if (jour == Calendar.FRIDAY && hh >= 17) p.add("C'est vendredi soir, tu l'as mérité \uD83C\uDF89");
+            if (jour == Calendar.SATURDAY) p.add("Samedi : zéro réveil, que des épisodes.");
+            if (jour == Calendar.SUNDAY) p.add(hh < 12 ? "Dimanche matin, grasse mat' et télé." : "Dimanche tranquille, on se fait un film ?");
+            if (weekend && hh >= 12 && hh < 18) p.add("Le week-end, c'est fait pour ça.");
+        }
+        // Fetes et saisons
+        if (mois == 12 && date >= 18 && date <= 23) p.add("Bientôt Noël \uD83C\uDF84 Un film de Noël ?");
+        if (mois == 12 && (date == 24 || date == 25)) { s = "Joyeux Noël"; p.clear(); p.add("Bonnes fêtes \uD83C\uDF84 Profite bien !"); }
+        if (mois == 12 && date == 31) p.add("Dernier soir de l'année \uD83E\uDD42");
+        if (mois == 1 && date == 1) { s = "Bonne année"; p.clear(); p.add("Zeus te souhaite une super année \u26A1"); }
+        if (mois == 10 && date == 31) p.add("Soirée Halloween : on se fait peur ? \uD83C\uDF83");
+        if (mois == 7 || mois == 8) p.add("C'est l'été \u2600\uFE0F Un film au frais ?");
+
+        // Ce que la personne regardait
+        String der = prefs.getString("derniere", null);
+        App a = der != null ? parPkg.get(der) : null;
+        if (a != null) {
+            String n = a.nom.toLowerCase(Locale.ROOT);
+            if (n.contains("netflix") || n.contains("prime") || n.contains("disney") || n.contains("canal")
+                    || n.contains("max") || n.contains("paramount")) {
+                p.add("On reprend ta série sur " + a.nom + " ?");
+                p.add("La suite t'attend sur " + a.nom + ".");
+            } else if (n.contains("youtube")) {
+                p.add("Encore quelques vidéos sur YouTube ?");
+            } else if (n.contains("spotify") || n.contains("deezer") || n.contains("music")) {
+                p.add("Un peu de musique ? " + a.nom + " est prêt.");
+            } else {
+                p.add("On retourne sur " + a.nom + " ?");
+            }
+        }
+        String phrase = p.get(new java.util.Random().nextInt(p.size()));
         if (!prefs.getBoolean("bienvenue_vue", false)) {
             phrase = "Bienvenue sur Zeus TV \u26A1  Ta télé respire enfin.";
             prefs.edit().putBoolean("bienvenue_vue", true).apply();
@@ -952,6 +1053,15 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(-1, -1);
             ip.setMargins(dp(2), dp(2), dp(2), dp(2));
             f.addView(image, ip);
+            final TextView legende = texte(a.nom, 12, Color.WHITE, true);
+            legende.setSingleLine(true);
+            legende.setEllipsize(TextUtils.TruncateAt.END);
+            legende.setPadding(dp(10), dp(14), dp(10), dp(5));
+            legende.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                    new int[]{0xE6000000, 0x00000000}));
+            legende.setAlpha(0f);
+            f.addView(legende, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+            f.setTag(R.id.legende, legende);
         } else {
             LinearLayout contenu = new LinearLayout(this);
             contenu.setOrientation(LinearLayout.VERTICAL);
@@ -1004,6 +1114,11 @@ public class MainActivity extends Activity {
                         .setDuration(profil == Theme.ECO ? 0 : 160)
                         .setInterpolator(focus ? new OvershootInterpolator(1.8f) : new DecelerateInterpolator())
                         .start();
+                Object lg = v.getTag(R.id.legende);
+                if (lg instanceof View) {
+                    ((View) lg).animate().alpha(focus ? 1f : 0f)
+                            .setDuration(profil == Theme.ECO ? 0 : 200).start();
+                }
                 fond.setColor(focus ? Theme.CARTE_FOCUS : Theme.CARTE);
                 fond.setStroke(dp(1), focus ? Color.TRANSPARENT : Theme.BORD);
                 if (profil == Theme.COMPLET) {
@@ -1335,7 +1450,8 @@ public class MainActivity extends Activity {
                             | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             Drawable banniere = null;
             if (tv) {
-                try {
+                banniere = banniereHD(pm, ri.activityInfo);
+                if (banniere == null) try {
                     banniere = pm.getActivityBanner(cn);
                 } catch (Exception ignore) {
                 }
@@ -1347,7 +1463,7 @@ public class MainActivity extends Activity {
                 }
             }
             if (banniere != null) {
-                a.rendu = favs.contains(pkg) ? rendre(banniere, 200, 112) : rendre(banniere, 156, 88);
+                a.rendu = favs.contains(pkg) ? rendre(banniere, 184, 104) : rendre(banniere, 156, 88);
                 if (a.rendu == null) a.image = banniere;
                 a.banniere = true;
             } else {
@@ -1384,7 +1500,7 @@ public class MainActivity extends Activity {
         for (String pkg : favoris()) {
             App a = parPkg.get(pkg);
             if (a == null) continue;
-            View t = tuile(a, 200, 112, true);
+            View t = tuile(a, 184, 104, true);
             rangeeFavoris.addView(t);
             apparition(t, i++);
         }
