@@ -230,24 +230,63 @@ public class MainActivity extends Activity {
         if (pastilleMaj != null) pastilleMaj.setVisibility(MajZeus.dispo(prefs) ? View.VISIBLE : View.GONE);
     }
 
-    /** Au tout premier lancement : on guide la personne vers le reglage du bouton Home. */
+    /**
+     * Premier lancement : bienvenue + prenom, puis guide du bouton Home si besoin.
+     * (Montre aussi une fois aux personnes qui avaient une ancienne version.)
+     */
     private void premierLancement() {
-        if (prefs.getBoolean("config_vue", false)) return;
-        prefs.edit().putBoolean("config_vue", true).apply();
-        if (ZeusAccueilService.accueilParDefaut(this) || ZeusAccueilService.actif(this)) return;
+        if (prefs.getBoolean("bienvenue_faite", false)) return;
+        prefs.edit().putBoolean("bienvenue_faite", true).apply();
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
-                // Seulement si l'accueil est toujours a l'ecran (pas par-dessus Netflix).
                 if (isFinishing() || !visible) {
-                    prefs.edit().putBoolean("config_vue", false).apply();
+                    prefs.edit().putBoolean("bienvenue_faite", false).apply();
                     return;
                 }
-                startActivity(new Intent(MainActivity.this, ReglagesActivity.class)
-                        .putExtra("focus", "home"));
-                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+                demanderPrenomBienvenue();
             }
-        }, introEnCours ? 2600 : 400);
+        }, introEnCours ? 2600 : 500);
+    }
+
+    private void demanderPrenomBienvenue() {
+        LinearLayout boite = new LinearLayout(this);
+        boite.setOrientation(LinearLayout.VERTICAL);
+        boite.setPadding(dp(24), dp(8), dp(24), 0);
+        TextView explication = texte("Zeus remplace l'accueil de ta télé : plus léger, sans pub.\n"
+                + "Comment tu t'appelles ? (pour te dire bonjour)", 15, Theme.TEXTE_DOUX, false);
+        boite.addView(explication);
+        final android.widget.EditText champ = new android.widget.EditText(this);
+        champ.setSingleLine(true);
+        champ.setHint("Ton prénom");
+        champ.setTextColor(Color.WHITE);
+        champ.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        champ.setText(prefs.getString("prenom", ""));
+        boite.addView(champ);
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("\u26A1 Bienvenue sur Zeus TV")
+                .setView(boite)
+                .setPositiveButton("C'est parti", (d, w) -> {
+                    prefs.edit().putString("prenom", champ.getText().toString().trim()).apply();
+                    majSalutation();
+                    if (profil != Theme.ECO) {
+                        salutation.setScaleX(0.8f);
+                        salutation.setScaleY(0.8f);
+                        salutation.animate().scaleX(1f).scaleY(1f).setDuration(450)
+                                .setInterpolator(new OvershootInterpolator(2.5f)).start();
+                    }
+                    guideBoutonHome();
+                })
+                .setNegativeButton("Plus tard", (d, w) -> guideBoutonHome())
+                .setCancelable(false)
+                .show();
+    }
+
+    private void guideBoutonHome() {
+        if (ZeusAccueilService.accueilParDefaut(this) || ZeusAccueilService.actif(this)) return;
+        startActivity(new Intent(MainActivity.this, ReglagesActivity.class).putExtra("focus", "home"));
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
 
     @Override
@@ -733,6 +772,8 @@ public class MainActivity extends Activity {
         LinearLayout boutons = new LinearLayout(this);
         boutons.setGravity(Gravity.CENTER);
         boutons.setClipChildren(false);
+        boutons.setClipToPadding(false);
+        boutons.setPadding(dp(20), dp(6), dp(20), dp(6));
 
         boutonReprendre = bouton(true);
         boutonReprendre.setOnClickListener(new View.OnClickListener() {
@@ -745,7 +786,12 @@ public class MainActivity extends Activity {
         boutons.addView(boutonReprendre);
 
         boutonTele = bouton(false);
-        boutonTele.setText("\uD83D\uDCFA  Télé");
+        boutonTele.setText("Télé");
+        Drawable icTele = getResources().getDrawable(R.drawable.ic_tv, getTheme());
+        icTele.setBounds(0, 0, dp(20), dp(20));
+        boutonTele.setCompoundDrawables(icTele, null, null, null);
+        boutonTele.setCompoundDrawablePadding(dp(10));
+        boutonTele.setMinWidth(dp(130));
         boutonTele.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
