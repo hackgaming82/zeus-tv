@@ -329,11 +329,16 @@ if ($zeusOk) {
     if ($refus.Count -eq 0) { Ok 'Zeus a toutes ses autorisations (reglages, Wi-Fi, Bluetooth)' }
 
     # Compte Google de la tele -> Zeus (Android le cache aux applis ; l'adresse reste sur la tele)
-    $comptes = Sh 'dumpsys account'
-    if ($comptes -match 'Account \{name=([^,\s]+), type=com\.google\}') {
-        $email = $Matches[1]
-        Sh ("am broadcast -a com.zeus.launcher.COMPTE -n " + $ZEUS + "/.CompteReceiver --es email " + $email) | Out-Null
-        Ok ("Compte Google detecte : " + $email)
+    $comptes = (@(Sh 'dumpsys account') -join "`n")
+    $m = [regex]::Match($comptes, 'name=([^,\s\}]+@[^,\s\}]+),\s*type=com\.google')
+    if ($m.Success) {
+        $email = $m.Groups[1].Value
+        # -f 0x20 : Zeus vient d'etre installe et n'a jamais tourne, sans ca Android jette le message
+        $r = (@(Sh ("am broadcast -f 0x20 -a com.zeus.launcher.COMPTE -n " + $ZEUS + "/.CompteReceiver --es email " + $email)) -join " ")
+        if ($r -match 'result=0|completed') { Ok ("Compte Google transmis a Zeus : " + $email) }
+        else { Alerte "Compte Google trouve mais pas transmis : sur la tele, Compte > Choisir mon compte Google" }
+    } else {
+        Alerte "Aucun compte Google lisible : sur la tele, Compte > Choisir mon compte Google"
     }
 
     # Tous les accueils installes sur la tele (Google TV, TCL, Xiaomi PatchWall, Sony...)

@@ -119,6 +119,28 @@ public class MainActivity extends Activity {
     private boolean aRecharger = false;
     private boolean introEnCours = false;
     private boolean visible = false;
+    private boolean rejouerIntro = false;
+    private BroadcastReceiver reveil;
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus && rejouerIntro) lancerIntroDemarrage();
+    }
+
+    /** Animation Zeus quand la tele s'allume (demarrage ou sortie de veille). */
+    private void lancerIntroDemarrage() {
+        rejouerIntro = false;
+        if (introEnCours || racine == null) return;
+        introEnCours = true;
+        intro();
+    }
+
+    @Override
+    protected void onActivityResult(int code, int res, Intent data) {
+        super.onActivityResult(code, res, data);
+        if (ReglagesActivity.resultatCompte(this, code, res, data)) recreate();
+    }
 
     static class App {
         String pkg;
@@ -141,7 +163,19 @@ public class MainActivity extends Activity {
         super.onCreate(etat);
         prefs = getSharedPreferences("zeus", MODE_PRIVATE);
         lireTheme();
-        introEnCours = etat == null && profil != Theme.ECO;
+        // Juste apres l'allumage, l'ecran n'est pas encore visible : l'intro attend d'etre a l'ecran
+        boolean demarrage = android.os.SystemClock.elapsedRealtime() < 180000;
+        introEnCours = etat == null && profil != Theme.ECO && !demarrage;
+        rejouerIntro = demarrage && profil != Theme.ECO;
+        reveil = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                if (profil == Theme.ECO) return;
+                rejouerIntro = true;
+                if (visible && hasWindowFocus()) lancerIntroDemarrage();
+            }
+        };
+        registerReceiver(reveil, new IntentFilter(Intent.ACTION_SCREEN_ON));
         setContentView(construireEcran());
         if (introEnCours) intro();
 
@@ -297,6 +331,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         try {
             unregisterReceiver(recepteur);
+            if (reveil != null) unregisterReceiver(reveil);
         } catch (Exception ignore) {
         }
         try {
@@ -688,7 +723,8 @@ public class MainActivity extends Activity {
         capsule.addView(boutonRond(R.drawable.ic_micro, new Runnable() {
             @Override
             public void run() {
-                ReglagesActivity.rechercheGoogle(MainActivity.this);
+                // Commande vocale Zeus : a venir. Pour l'instant le bouton ne lance rien.
+                ZeusDialogue.bulle(MainActivity.this, "\uD83C\uDF99 Commande vocale Zeus : bientôt disponible \u26A1");
             }
         }));
         capsule.addView(boutonRond(R.drawable.ic_eclair, new Runnable() {
@@ -989,7 +1025,7 @@ public class MainActivity extends Activity {
                 p.add("On retourne sur " + a.nom + " ?");
             }
         }
-        String phrase = p.get(new java.util.Random().nextInt(p.size()));
+        String phrase = p.get(new java.util.Random(cal.get(Calendar.DAY_OF_YEAR) * 24L + hh).nextInt(p.size()));
         if (!prefs.getBoolean("bienvenue_vue", false)) {
             phrase = "Bienvenue sur Zeus TV \u26A1  Ta télé respire enfin.";
             prefs.edit().putBoolean("bienvenue_vue", true).apply();

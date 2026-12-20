@@ -743,8 +743,50 @@ public class ReglagesActivity extends Activity {
         return "";
     }
 
+    static final int CODE_COMPTE = 42;
+
+    /** Android montre la liste des comptes de la tele ; la personne choisit le sien, Zeus le retient. */
+    static void choisirCompte(Activity a) {
+        try {
+            Intent i;
+            if (Build.VERSION.SDK_INT >= 26) {
+                i = android.accounts.AccountManager.newChooseAccountIntent(null, null,
+                        new String[]{"com.google"}, null, null, null, null);
+            } else {
+                i = android.accounts.AccountManager.newChooseAccountIntent(null, null,
+                        new String[]{"com.google"}, false, null, null, null, null);
+            }
+            a.startActivityForResult(i, CODE_COMPTE);
+        } catch (Exception e) {
+            ZeusDialogue.bulle(a, "Cette télé ne propose pas le choix du compte");
+        }
+    }
+
+    static boolean resultatCompte(Context c, int code, int res, Intent data) {
+        if (code != CODE_COMPTE) return false;
+        String nom = data == null ? null : data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME);
+        if (res != Activity.RESULT_OK || nom == null || nom.isEmpty()) return false;
+        c.getSharedPreferences("zeus", Context.MODE_PRIVATE).edit().putString("compte_email", nom).apply();
+        return true;
+    }
+
     static void ouvrirCompte(final Activity a) {
-        String email = compteGoogle(a);
+        final String email = compteGoogle(a);
+        if (email.isEmpty()) {
+            ZeusDialogue.liste(a, "Compte Google",
+                    "Zeus ne voit pas encore ton compte. Choisis-le dans la liste d'Android, il s'en souviendra.",
+                    new String[]{"Choisir mon compte Google", "Se connecter / ajouter un compte Google"},
+                    new ZeusDialogue.Choix() {
+                        @Override
+                        public void choisi(int index) {
+                            if (index == 0) choisirCompte(a);
+                            else ouvrirPremier(a, "Comptes et connexion > Ajouter un compte",
+                                    new Intent(Settings.ACTION_ADD_ACCOUNT)
+                                            .putExtra(Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"}));
+                        }
+                    });
+            return;
+        }
         ZeusDialogue.liste(a, "Compte Google", email.isEmpty()
                 ? "Compte pas encore détecté : relance Zeus Boost sur PC pour que Zeus le voie."
                 : "Connecté : " + email, new String[]{
@@ -1817,6 +1859,10 @@ public class ReglagesActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int res, Intent data) {
         super.onActivityResult(code, res, data);
+        if (resultatCompte(this, code, res, data)) {
+            recreate();
+            return;
+        }
         if (code == 7) {
             ZeusDialogue.bulle(this, res == RESULT_OK ? "\u2713 Réseau enregistré : connexion..." : "Réseau non ajouté");
             liste.postDelayed(new Runnable() {
