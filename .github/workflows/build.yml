@@ -9,7 +9,13 @@ on:
     tags: ['v*']
   release:
     types: [published]
+  # Bouton "Run workflow" dans l'onglet Actions : tape la version, et c'est publie.
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version a publier (ex : 1.9). Laisse vide pour juste fabriquer l APK.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -35,6 +41,10 @@ jobs:
           echo "ZEUS_VERSION_CODE=$(( ${{ github.run_number }} + 100 ))" >> "$GITHUB_ENV"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "ZEUS_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
+          V="${{ github.event.inputs.version }}"
+          if [ -n "$V" ]; then
+            echo "ZEUS_VERSION_NAME=${V#v}" >> "$GITHUB_ENV"
           fi
 
       - name: Cle de signature Zeus
@@ -68,4 +78,14 @@ jobs:
         with:
           files: Zeus-TV.apk
           name: Zeus TV ${{ github.ref_name }}
+          generate_release_notes: true
+
+      - name: Publier la version (bouton Run workflow)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.ZEUS_VERSION_NAME }}
+          target_commitish: ${{ github.sha }}
+          name: Zeus TV v${{ env.ZEUS_VERSION_NAME }}
+          files: Zeus-TV.apk
           generate_release_notes: true
