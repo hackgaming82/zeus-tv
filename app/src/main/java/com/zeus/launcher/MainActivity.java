@@ -81,6 +81,10 @@ public class MainActivity extends Activity {
     };
     private static final String PKG_REGLAGES = "zeus.reglages";
     private static final String PKG_ZEUS = "zeus.zeus";
+    private static final String PKG_PLUS = "zeus.plus";
+    // Deja dans les Parametres Zeus : inutile sur l'accueil
+    private static final String[] CACHEES_DEFAUT = {"com.android.tv.settings", "com.android.settings"};
+    private final List<App> autres = new ArrayList<>();
     private static final int COLONNES = 5;
 
     private SharedPreferences prefs;
@@ -123,8 +127,10 @@ public class MainActivity extends Activity {
         boolean banniere;
         Intent lancement;
         List<Intent> secours = new ArrayList<>();
-        int etat;          // 0 = rien, 1 = branche, 2 = debranche
+        int etat;          // 0 = inconnu, 1 = branche, 2 = debranche
         boolean tuner;
+        boolean tele;      // appli faite pour la tele (banniere / leanback)
+        boolean systeme;   // appli du fabricant
     }
 
     // ================================================================ cycle de vie
@@ -250,37 +256,27 @@ public class MainActivity extends Activity {
     }
 
     private void demanderPrenomBienvenue() {
-        LinearLayout boite = new LinearLayout(this);
-        boite.setOrientation(LinearLayout.VERTICAL);
-        boite.setPadding(dp(24), dp(8), dp(24), 0);
-        TextView explication = texte("Zeus remplace l'accueil de ta télé : plus léger, sans pub.\n"
-                + "Comment tu t'appelles ? (pour te dire bonjour)", 15, Theme.TEXTE_DOUX, false);
-        boite.addView(explication);
-        final android.widget.EditText champ = new android.widget.EditText(this);
-        champ.setSingleLine(true);
-        champ.setHint("Ton prénom");
-        champ.setTextColor(Color.WHITE);
-        champ.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        champ.setText(prefs.getString("prenom", ""));
-        boite.addView(champ);
-        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle("\u26A1 Bienvenue sur Zeus TV")
-                .setView(boite)
-                .setPositiveButton("C'est parti", (d, w) -> {
-                    prefs.edit().putString("prenom", champ.getText().toString().trim()).apply();
-                    majSalutation();
-                    if (profil != Theme.ECO) {
-                        salutation.setScaleX(0.8f);
-                        salutation.setScaleY(0.8f);
-                        salutation.animate().scaleX(1f).scaleY(1f).setDuration(450)
-                                .setInterpolator(new OvershootInterpolator(2.5f)).start();
+        ZeusDialogue.saisie(this, "Bienvenue sur Zeus TV",
+                "Zeus remplace l'accueil de ta télé : plus léger, sans pub.\nComment tu t'appelles ?",
+                prefs.getString("prenom", ""), new ZeusDialogue.Saisie() {
+                    @Override
+                    public void valide(String texte) {
+                        prefs.edit().putString("prenom", texte).apply();
+                        majSalutation();
+                        if (profil != Theme.ECO) {
+                            salutation.setScaleX(0.8f);
+                            salutation.setScaleY(0.8f);
+                            salutation.animate().scaleX(1f).scaleY(1f).setDuration(450)
+                                    .setInterpolator(new OvershootInterpolator(2.5f)).start();
+                        }
+                        guideBoutonHome();
                     }
-                    guideBoutonHome();
-                })
-                .setNegativeButton("Plus tard", (d, w) -> guideBoutonHome())
-                .setCancelable(false)
-                .show();
+                }, new Runnable() {
+                    @Override
+                    public void run() {
+                        guideBoutonHome();
+                    }
+                });
     }
 
     private void guideBoutonHome() {
@@ -716,30 +712,29 @@ public class MainActivity extends Activity {
 
     private BoutonZeus bouton(final boolean principal) {
         final BoutonZeus b = new BoutonZeus(this);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        b.setTextColor(Color.WHITE);
-        b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(24), dp(11), dp(24), dp(11));
+        b.setPadding(dp(26), 0, dp(28), 0);
+        b.setMinimumWidth(dp(150));
         b.setFocusable(true);
         b.setClickable(true);
-        b.setRayon(dp(10));
+        b.setRayon(dp(24));
         final GradientDrawable fond = principal
                 ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{acc, accFonce})
-                : new GradientDrawable();
-        if (!principal) fond.setColor(Theme.CARTE);
-        fond.setCornerRadius(dp(10));
-        final int bordRepos = principal ? Color.TRANSPARENT : Theme.BORD;
+                : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Theme.alpha(acc, 0x33), Theme.alpha(accFonce, 0x22)});
+        fond.setCornerRadius(dp(24));
+        final int bordRepos = principal ? Color.TRANSPARENT : Theme.alpha(accClair, 0x55);
         fond.setStroke(dp(principal ? 2 : 1), bordRepos);
         b.setBackground(fond);
         if (principal && profil == Theme.COMPLET) b.setBrillance(true);
         b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean f) {
-                v.animate().scaleX(f ? 1.07f : 1f).scaleY(f ? 1.07f : 1f)
+                v.animate().scaleX(f ? 1.08f : 1f).scaleY(f ? 1.08f : 1f)
                         .setDuration(profil == Theme.ECO ? 0 : 140)
                         .setInterpolator(new OvershootInterpolator(2f)).start();
-                fond.setStroke(dp(2), f ? (principal ? 0xFFFFFFFF : acc) : bordRepos);
+                fond.setStroke(dp(2), f ? 0xFFFFFFFF : bordRepos);
+                if (!principal) fond.setColors(f ? new int[]{acc, accFonce}
+                        : new int[]{Theme.alpha(acc, 0x33), Theme.alpha(accFonce, 0x22)});
                 if (profil == Theme.COMPLET) {
                     v.setElevation(f ? dp(16) : 0);
                     if (Build.VERSION.SDK_INT >= 28) v.setOutlineSpotShadowColor(acc);
@@ -783,15 +778,11 @@ public class MainActivity extends Activity {
                 if (a != null) lancer(a);
             }
         });
-        boutons.addView(boutonReprendre);
+        boutons.addView(boutonReprendre, new LinearLayout.LayoutParams(-2, dp(48)));
 
         boutonTele = bouton(false);
         boutonTele.setText("Télé");
-        Drawable icTele = getResources().getDrawable(R.drawable.ic_tv, getTheme());
-        icTele.setBounds(0, 0, dp(20), dp(20));
-        boutonTele.setCompoundDrawables(icTele, null, null, null);
-        boutonTele.setCompoundDrawablePadding(dp(10));
-        boutonTele.setMinWidth(dp(130));
+        boutonTele.setIcone(R.drawable.ic_tv);
         boutonTele.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -803,7 +794,7 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        LinearLayout.LayoutParams lpTele = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams lpTele = new LinearLayout.LayoutParams(-2, dp(48));
         lpTele.setMargins(dp(14), 0, 0, 0);
         boutons.addView(boutonTele, lpTele);
         h.addView(boutons);
@@ -866,7 +857,8 @@ public class MainActivity extends Activity {
             boutonReprendre.setVisibility(View.GONE);
         } else {
             boolean der = p.equals(prefs.getString("derniere", null));
-            boutonReprendre.setText((der ? "\u25B6  Reprendre " : "\u26A1  Ouvrir ") + parPkg.get(p).nom);
+            boutonReprendre.setIcone(der ? R.drawable.ic_play : R.drawable.ic_eclair);
+            boutonReprendre.setText((der ? "Reprendre " : "Ouvrir ") + parPkg.get(p).nom);
             boutonReprendre.setVisibility(View.VISIBLE);
         }
         boolean tuner = false;
@@ -976,6 +968,8 @@ public class MainActivity extends Activity {
                     overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
                 } else if (PKG_REGLAGES.equals(a.pkg)) {
                     ouvrirParametres();
+                } else if (PKG_PLUS.equals(a.pkg)) {
+                    plusDApplis();
                 } else {
                     lancer(a);
                 }
@@ -1002,7 +996,8 @@ public class MainActivity extends Activity {
         f.setFocusable(true);
         f.setClickable(true);
         f.setTag("s:" + a.pkg);
-        boolean branche = a.tuner || a.etat == 1;
+        final boolean inconnu = !a.tuner && a.etat == 0;
+        boolean branche = a.tuner || a.etat == 1 || inconnu;
         final GradientDrawable fond = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{branche ? Theme.alpha(accFonce, 0x66) : 0xFF1A1824, Theme.CARTE});
         fond.setCornerRadius(dp(14));
@@ -1040,8 +1035,9 @@ public class MainActivity extends Activity {
         point.setBackground(rond);
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(7), dp(7));
         pp.setMargins(0, dp(1), dp(6), 0);
-        etat.addView(point, pp);
-        etat.addView(texte(a.tuner ? "Chaînes TV" : branche ? "Branché" : "Rien de branché",
+        if (!inconnu) etat.addView(point, pp);
+        etat.addView(texte(a.tuner ? "Chaînes TV" : inconnu ? "Entrée vidéo"
+                        : a.etat == 1 ? "Branché" : "Rien de branché",
                 12, branche ? accClair : Theme.TEXTE_DOUX, false));
         textes.addView(etat);
         h.addView(textes, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1067,6 +1063,18 @@ public class MainActivity extends Activity {
             }
         });
         return f;
+    }
+
+    private void plusDApplis() {
+        final List<App> liste = new ArrayList<>(autres);
+        String[] noms = new String[liste.size()];
+        for (int i = 0; i < liste.size(); i++) noms[i] = liste.get(i).nom;
+        ZeusDialogue.liste(this, "Plus d'applis", noms, new ZeusDialogue.Choix() {
+            @Override
+            public void choisi(int index) {
+                lancer(liste.get(index));
+            }
+        });
     }
 
     private void apparition(View v, int index) {
@@ -1097,6 +1105,16 @@ public class MainActivity extends Activity {
                 App s = source(info);
                 if (s != null) sources.add(s);
             }
+        }
+        int entrees = 0, branchees = 0;
+        for (App src : sources) {
+            if (src.tuner) continue;
+            entrees++;
+            if (src.etat == 1) branchees++;
+        }
+        if (entrees >= 2 && branchees == entrees) {
+            // La tele repond "branche" pour toutes ses prises : elle ne sait pas, on n'affiche rien de faux.
+            for (App src : sources) if (!src.tuner) src.etat = 0;
         }
         Collections.sort(sources, new Comparator<App>() {
             @Override
@@ -1252,6 +1270,8 @@ public class MainActivity extends Activity {
             App a = new App();
             a.pkg = pkg;
             a.nom = String.valueOf(ri.loadLabel(pm));
+            a.tele = tv;
+            a.systeme = (ri.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
             ComponentName cn = new ComponentName(pkg, ri.activityInfo.name);
             a.lancement = new Intent(Intent.ACTION_MAIN)
                     .addCategory(categorie)
@@ -1318,9 +1338,18 @@ public class MainActivity extends Activity {
         grille.removeAllViews();
         Set<String> masquees = prefs.getStringSet("masquees", new HashSet<String>());
         List<App> tout = new ArrayList<>();
-        for (App ap : applis) if (!masquees.contains(ap.pkg)) tout.add(ap);
+        autres.clear();
+        for (App ap : applis) {
+            if (masquees.contains(ap.pkg) || Arrays.asList(CACHEES_DEFAUT).contains(ap.pkg)) continue;
+            if (ap.systeme && !ap.tele) autres.add(ap);     // outils du fabricant (pas faits pour la tele)
+            else tout.add(ap);
+        }
         tout.add(reglages);
         tout.add(zeus);
+        if (!autres.isEmpty()) {
+            tout.add(appSpeciale(PKG_PLUS, "Plus d'applis (" + autres.size() + ")",
+                    getResources().getDrawable(R.drawable.ic_applis, getTheme()), null));
+        }
         LinearLayout ligne = null;
         for (int j = 0; j < tout.size(); j++) {
             if (j % COLONNES == 0) {
@@ -1396,9 +1425,7 @@ public class MainActivity extends Activity {
             choix.add("Infos de l'appli");
         }
 
-        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle(a.nom)
-                .setItems(choix.toArray(new String[0]), (d, i) -> {
+        ZeusDialogue.liste(this, a.nom, choix.toArray(new String[0]), i -> {
                     String c = choix.get(i);
                     int pos = favs.indexOf(a.pkg);
                     String focus = "f:" + a.pkg;
@@ -1439,7 +1466,6 @@ public class MainActivity extends Activity {
                     }
                     enregistrer(favs);
                     afficher(focus);
-                })
-                .show();
+                });
     }
 }

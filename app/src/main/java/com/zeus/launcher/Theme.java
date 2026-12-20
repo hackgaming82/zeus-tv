@@ -70,7 +70,7 @@ final class Theme {
             if (choix.equals("on")) return COMPLET;
             if (choix.equals("off")) return ECO;
             // Les animations de Zeus sont legeres : seulement coupees sur les toutes petites teles.
-            if (ramMo < 1200) return ECO;
+            if (ramMo < 700) return ECO;
             if (am.isLowRamDevice() || ramMo < 2600) return LEGER;
             return COMPLET;
         } catch (Exception e) {

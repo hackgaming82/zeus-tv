@@ -3,16 +3,27 @@ package com.zeus.launcher;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.animation.LinearInterpolator;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Bouton sur lequel un reflet de lumiere passe toutes les quelques secondes. */
-class BoutonZeus extends TextView {
+/**
+ * Bouton "pilule" Zeus : icone + texte centres ensemble, et un reflet de lumiere
+ * qui passe toutes les quelques secondes (sur les teles qui ont assez de memoire).
+ */
+class BoutonZeus extends LinearLayout {
 
+    private final ImageView icone;
+    private final TextView texte;
     private final Paint reflet = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix deplacement = new Matrix();
     private LinearGradient degrade;
@@ -23,6 +34,35 @@ class BoutonZeus extends TextView {
 
     BoutonZeus(Context c) {
         super(c);
+        setOrientation(HORIZONTAL);
+        setGravity(Gravity.CENTER);
+        setWillNotDraw(false);
+        icone = new ImageView(c);
+        int ic = dp(20);
+        LayoutParams li = new LayoutParams(ic, ic);
+        li.setMargins(0, 0, dp(10), 0);
+        addView(icone, li);
+        icone.setVisibility(GONE);
+        texte = new TextView(c);
+        texte.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        texte.setTextColor(Color.WHITE);
+        texte.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        texte.setSingleLine(true);
+        addView(texte);
+    }
+
+    private int dp(float v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics());
+    }
+
+    void setText(CharSequence s) {
+        texte.setText(s);
+    }
+
+    void setIcone(int res) {
+        icone.setImageResource(res);
+        icone.setVisibility(VISIBLE);
     }
 
     void setRayon(float r) {
@@ -57,7 +97,6 @@ class BoutonZeus extends TextView {
     private void majAnimation() {
         if (brillance && hasWindowFocus() && isAttachedToWindow()) {
             if (anim == null) {
-                // Cycle de 4,5 s : le reflet passe pendant les 20 premiers %.
                 anim = ValueAnimator.ofFloat(0f, 1f);
                 anim.setDuration(4500);
                 anim.setRepeatCount(ValueAnimator.INFINITE);
@@ -89,8 +128,8 @@ class BoutonZeus extends TextView {
     }
 
     @Override
-    protected void onDraw(Canvas c) {
-        super.onDraw(c);
+    protected void dispatchDraw(Canvas c) {
+        super.dispatchDraw(c);
         if (position < 0 || degrade == null) return;
         float w = getWidth();
         deplacement.setTranslate(position * w * 1.35f - w * 0.35f, 0);

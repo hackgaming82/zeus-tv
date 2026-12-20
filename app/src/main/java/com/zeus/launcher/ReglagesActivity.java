@@ -523,16 +523,13 @@ public class ReglagesActivity extends Activity {
                 "Accueil ultra léger \u00B7 0 pub \u00B7 créé par " + Theme.AUTEUR, null, new Runnable() {
                     @Override
                     public void run() {
-                        new AlertDialog.Builder(ReglagesActivity.this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                                .setTitle("\u26A1 Zeus TV " + Theme.VERSION)
-                                .setMessage("L'écran d'accueil qui redonne vie aux télés Android.\n\n"
+                        ZeusDialogue.message(ReglagesActivity.this, "Zeus TV " + Theme.VERSION,
+                                "L'écran d'accueil qui redonne vie aux télés Android.\n\n"
                                         + "\u2022 Aucune pub, aucune recommandation\n"
                                         + "\u2022 Rien ne tourne en arrière-plan\n"
                                         + "\u2022 Les animations s'adaptent à ta télé et s'arrêtent "
                                         + "dès que tu regardes autre chose\n\n"
-                                        + "Créé par " + Theme.AUTEUR + ".")
-                                .setPositiveButton("OK", null)
-                                .show();
+                                        + "Créé par " + Theme.AUTEUR + ".", new String[]{"OK"}, null);
                     }
                 }));
 
@@ -566,17 +563,15 @@ public class ReglagesActivity extends Activity {
                 noms[i] = liste2.get(i);
             }
         }
-        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle("Faire réapparaître")
-                .setMultiChoiceItems(noms, coches, (d, i, c) -> coches[i] = c)
-                .setPositiveButton("OK", (d, w) -> {
-                    Set<String> reste = new HashSet<>();
-                    for (int i = 0; i < liste2.size(); i++) if (!coches[i]) reste.add(liste2.get(i));
-                    prefs.edit().putStringSet("masquees", reste).apply();
-                    remplir("masquees");
-                })
-                .setNegativeButton("Annuler", null)
-                .show();
+        ZeusDialogue.coches(this, "Faire réapparaître", noms, coches, new ZeusDialogue.Coches() {
+            @Override
+            public void valide(boolean[] c) {
+                Set<String> reste = new HashSet<>();
+                for (int i = 0; i < liste2.size(); i++) if (!c[i]) reste.add(liste2.get(i));
+                prefs.edit().putStringSet("masquees", reste).apply();
+                remplir("masquees");
+            }
+        });
     }
 
     // ------------------------------------------------------------ parametres Zeus
@@ -599,11 +594,24 @@ public class ReglagesActivity extends Activity {
         }
     }
 
-    static void ouvrirCompte(Activity a) {
-        ouvrirPremier(a, "Comptes et connexion",
-                new Intent(Settings.ACTION_SYNC_SETTINGS),
-                new Intent(Settings.ACTION_ADD_ACCOUNT)
-                        .putExtra(Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"}));
+    static void ouvrirCompte(final Activity a) {
+        ZeusDialogue.liste(a, "Compte Google", new String[]{
+                "Se connecter / ajouter un compte Google",
+                "Gérer mes comptes (déconnexion, synchro)"}, new ZeusDialogue.Choix() {
+            @Override
+            public void choisi(int index) {
+                if (index == 0) {
+                    ouvrirPremier(a, "Comptes et connexion > Ajouter un compte",
+                            new Intent(Settings.ACTION_ADD_ACCOUNT)
+                                    .putExtra(Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"}));
+                } else {
+                    ouvrirPremier(a, "Comptes et connexion",
+                            new Intent().setClassName("com.android.tv.settings",
+                                    "com.android.tv.settings.accounts.AccountsActivity"),
+                            new Intent(Settings.ACTION_SYNC_SETTINGS));
+                }
+            }
+        });
     }
 
     private Runnable vers(final String chemin, final Intent... intents) {
@@ -756,45 +764,39 @@ public class ReglagesActivity extends Activity {
             return;
         }
         final boolean actif = ZeusAccueilService.actif(this);
-        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle(actif ? "Bouton Home : activé" : "Activer Zeus sur le bouton Home")
-                .setMessage(actif
-                        ? "C'est déjà en place. Pour le couper : dans la page qui s'ouvre, choisis « Zeus TV : bouton Home » puis désactive-le."
+        final boolean restreint = android.os.Build.VERSION.SDK_INT >= 33 && !actif;
+        String[] boutons = restreint ? new String[]{"Ouvrir", "Plus tard", "« Paramètre restreint » ?"}
+                : new String[]{"Ouvrir", "Plus tard"};
+        ZeusDialogue.message(this, actif ? "Bouton Home : activé" : "Zeus sur le bouton Home",
+                actif ? "C'est déjà en place. Pour le couper : dans la page qui s'ouvre, "
+                        + "choisis « Zeus TV : bouton Home » puis désactive-le."
                         : "Une seule fois, et c'est fini :\n\n"
                         + "1. Dans la page qui s'ouvre, choisis « Zeus TV : bouton Home »\n"
                         + "2. Active-le, puis confirme avec OK\n"
                         + "3. Appuie sur Retour pour revenir ici\n\n"
-                        + "Zeus regarde seulement quelle appli est à l'écran pour reprendre la main "
-                        + "quand l'accueil d'origine s'affiche. Il ne lit rien et n'envoie rien.")
-                .setPositiveButton("Ouvrir", (d, w) -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    } catch (Exception e) {
-                        try {
-                            startActivity(new Intent(Settings.ACTION_SETTINGS));
-                            Toast.makeText(this, "Va dans Préférences de l'appareil > Accessibilité",
-                                    Toast.LENGTH_LONG).show();
-                        } catch (Exception ignore) {
+                        + "Zeus regarde seulement quelle appli est à l'écran. Il ne lit rien et n'envoie rien.",
+                boutons, new ZeusDialogue.Choix() {
+                    @Override
+                    public void choisi(int index) {
+                        if (index == 0) {
+                            ouvrirPremier(ReglagesActivity.this, "Préférences de l'appareil > Accessibilité",
+                                    new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                        } else if (index == 2) {
+                            ZeusDialogue.message(ReglagesActivity.this, "Débloquer le réglage",
+                                    "Ta télé bloque ce réglage pour les applis installées par clé USB.\n\n"
+                                            + "1. Dans la fiche qui s'ouvre, cherche « Autoriser les paramètres "
+                                            + "restreints » (menu \u22EE ou tout en bas) et valide\n"
+                                            + "2. Reviens ici et refais « Zeus sur le bouton Home »\n\n"
+                                            + "Sinon : Zeus Boost sur PC l'active directement.",
+                                    new String[]{"Ouvrir la fiche", "Fermer"}, new ZeusDialogue.Choix() {
+                                        @Override
+                                        public void choisi(int i2) {
+                                            if (i2 == 0) ouvrirFiche(getPackageName());
+                                        }
+                                    });
                         }
                     }
-                })
-                .setNegativeButton("Plus tard", null)
-                .setNeutralButton(android.os.Build.VERSION.SDK_INT >= 33 && !actif
-                        ? "« Paramètre restreint » ?" : null, (d, w) -> {
-                    // Android 13+ : il faut d'abord autoriser les parametres restreints pour Zeus.
-                    new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                            .setTitle("Débloquer le réglage")
-                            .setMessage("Ta télé bloque ce réglage pour les applis installées par clé USB.\n\n"
-                                    + "1. Dans la fiche qui s'ouvre, cherche « Autoriser les paramètres restreints » "
-                                    + "(parfois dans le menu \u22EE ou tout en bas) et valide\n"
-                                    + "2. Reviens ici et refais « Zeus sur le bouton Home »\n\n"
-                                    + "Si ta télé n'a pas cette option : installe Zeus avec Downloader, "
-                                    + "ou utilise l'optimiseur PC (option U).")
-                            .setPositiveButton("Ouvrir la fiche", (d2, w2) -> ouvrirFiche(getPackageName()))
-                            .setNegativeButton("Fermer", null)
-                            .show();
-                })
-                .show();
+                });
     }
 
     // ------------------------------------------------------------ alleger la tele
@@ -887,19 +889,13 @@ public class ReglagesActivity extends Activity {
     }
 
     private void demanderPrenom() {
-        final EditText champ = new EditText(this);
-        champ.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        champ.setText(prefs.getString("prenom", ""));
-        champ.setSingleLine(true);
-        champ.setTextColor(Color.WHITE);
-        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle("Ton prénom")
-                .setView(champ)
-                .setPositiveButton("OK", (d, w) -> {
-                    prefs.edit().putString("prenom", champ.getText().toString().trim()).apply();
-                    remplir("prenom");
-                })
-                .setNegativeButton("Annuler", null)
-                .show();
+        ZeusDialogue.saisie(this, "Ton prénom", "Pour que Zeus te dise bonjour.",
+                prefs.getString("prenom", ""), new ZeusDialogue.Saisie() {
+                    @Override
+                    public void valide(String texte) {
+                        prefs.edit().putString("prenom", texte).apply();
+                        remplir("prenom");
+                    }
+                }, null);
     }
 }
