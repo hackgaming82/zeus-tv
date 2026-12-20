@@ -112,7 +112,7 @@ public class ZeusVeille extends DreamService {
 
         String prenom = prefs.getString("prenom", "");
         int hh = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        String mot = hh < 6 || hh >= 22 ? "Bonne nuit" : hh < 12 ? "Bonjour" : hh < 18 ? "Bon après-midi" : "Bonsoir";
+        String mot = hh < 6 || hh >= 20 ? "Bonne nuit" : hh < 12 ? "Bonjour" : hh < 18 ? "Bon après-midi" : "Bonsoir";
         TextView salut = texte(mot + (prenom.isEmpty() ? "" : " " + prenom), 16, Theme.TEXTE_DOUX, false);
         salut.setPadding(0, dp(18), 0, 0);
         bloc.addView(salut);

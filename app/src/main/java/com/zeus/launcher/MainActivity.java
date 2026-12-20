@@ -637,6 +637,12 @@ public class MainActivity extends Activity {
         pm.setMargins(0, 0, dp(14), 0);
         barre.addView(pastilleMaj, pm);
 
+        barre.addView(boutonRond(R.drawable.ic_micro, new Runnable() {
+            @Override
+            public void run() {
+                ReglagesActivity.rechercheGoogle(MainActivity.this);
+            }
+        }));
         barre.addView(boutonRond(R.drawable.ic_eclair, new Runnable() {
             @Override
             public void run() {
@@ -871,7 +877,7 @@ public class MainActivity extends Activity {
         String s;
         String phrase;
         if (hh < 6) {
-            s = "Bonne nuit";
+            s = "Bonsoir";      // "Bonne nuit" est garde pour l'ecran de veille
             phrase = "Encore un épisode, ou au lit ?";
         } else if (hh < 12) {
             s = "Bonjour";

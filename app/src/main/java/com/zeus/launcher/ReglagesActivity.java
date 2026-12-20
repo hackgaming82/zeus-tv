@@ -78,6 +78,7 @@ public class ReglagesActivity extends Activity {
     private BroadcastReceiver recepteurBt;
     private boolean recherche;
     private static final int DEMANDE = 42;
+    private boolean dejaDemande;
     private boolean dejaAffiche;
 
     /** Applis inutiles connues (services Google TV + applis partenaires preinstallees). */
@@ -217,6 +218,7 @@ public class ReglagesActivity extends Activity {
 
         TextView titre = texte(nettoyage ? "Alléger" : parametres ? "Paramètres" : mode.equals("wifi") ? "Wi-Fi"
                         : mode.equals("bluetooth") ? "Bluetooth" : mode.equals("autorisations") ? "Autorisations"
+                        : mode.equals("applis") ? "Applications"
                         : "Réglages Zeus",
                 parametres ? 28 : 26, Color.WHITE, true);
         titre.setPadding(0, dp(12), 0, 0);
@@ -314,6 +316,11 @@ public class ReglagesActivity extends Activity {
     /** Une ligne de reglage : icone, titre, description, valeur. */
     private View ligne(String tag, int icone, String titre, String description, String valeur,
                        final Runnable action) {
+        return ligneD(tag, getResources().getDrawable(icone, getTheme()), titre, description, valeur, action);
+    }
+
+    private View ligneD(String tag, Drawable icone, String titre, String description, String valeur,
+                        final Runnable action) {
         final TuileView t = new TuileView(this, acc, accClair, profil != Theme.ECO, dp(14), dp(2));
         t.setTag(tag);
         t.setFocusable(true);
@@ -338,7 +345,7 @@ public class ReglagesActivity extends Activity {
         boite.setBackground(fi);
         boite.setPadding(dp(9), dp(9), dp(9), dp(9));
         ImageView im = new ImageView(this);
-        im.setImageResource(icone);
+        im.setImageDrawable(icone);
         boite.addView(im, new FrameLayout.LayoutParams(-1, -1));
         h.addView(boite, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
@@ -423,6 +430,10 @@ public class ReglagesActivity extends Activity {
         }
         if (mode.equals("autorisations")) {
             remplirAutorisations(focusTag);
+            return;
+        }
+        if (mode.equals("applis")) {
+            remplirApplis(focusTag);
             return;
         }
         String prenom = prefs.getString("prenom", "");
@@ -676,6 +687,19 @@ public class ReglagesActivity extends Activity {
         for (Intent i : intents) {
             if (i == null) continue;
             try {
+                // Deux applis de parametres (Android + fabricant) : on prend celle d'Android, sans demander
+                List<android.content.pm.ResolveInfo> res = a.getPackageManager().queryIntentActivities(i, 0);
+                if (res.size() > 1 && i.getComponent() == null) {
+                    choix:
+                    for (String pk : new String[]{"com.android.tv.settings", "com.android.settings"}) {
+                        for (android.content.pm.ResolveInfo r : res) {
+                            if (pk.equals(r.activityInfo.packageName)) {
+                                i.setPackage(pk);
+                                break choix;
+                            }
+                        }
+                    }
+                }
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 a.startActivity(i);
                 return;
@@ -800,6 +824,11 @@ public class ReglagesActivity extends Activity {
                     }
                 }));
 
+        if (nbAutorisations() < TOTAL_AUTORISATIONS) {
+            liste.addView(ligne("autorisationshaut", R.drawable.ic_info, "Autorisations de Zeus",
+                    "Il en manque : Zeus ne peut pas encore tout régler", resumeAutorisations(),
+                    ouvrirMode("autorisations")));
+        }
         remplirRapides();
 
         liste.addView(section("COMPTE ET RÉSEAU"));
@@ -870,7 +899,14 @@ public class ReglagesActivity extends Activity {
                 }));
         liste.addView(ligne("applis", R.drawable.ic_applis, "Applications",
                 "Désinstaller, forcer l'arrêt, vider le cache, autorisations", null,
-                vers("Applications", new Intent(Settings.ACTION_APPLICATION_SETTINGS))));
+                ouvrirMode("applis")));
+        liste.addView(ligne("store", R.drawable.ic_magasin, "Installer des applis",
+                "Le Play Store : Netflix, Disney+, jeux, musique...", null, new Runnable() {
+                    @Override
+                    public void run() {
+                        ouvrirPlayStore(ReglagesActivity.this);
+                    }
+                }));
         liste.addView(ligne("stockage", R.drawable.ic_stockage, "Stockage",
                 "Voir ce qui prend de la place, clé USB, disque externe", stockageLibre(),
                 vers("Système > Stockage", new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))));
@@ -969,6 +1005,7 @@ public class ReglagesActivity extends Activity {
                     });
         }
         if (mode.equals("wifi")) scanWifi();
+        if (mode.equals("autorisations") && !refuse) toutAutoriser();
         View f = getCurrentFocus();
         index = 1000;
         remplir(f != null && f.getTag() != null ? f.getTag().toString() : null);
@@ -983,12 +1020,106 @@ public class ReglagesActivity extends Activity {
         };
     }
 
-    private String resumeAutorisations() {
+    private static final int TOTAL_AUTORISATIONS = 6;
+
+    private boolean droitMaj() {
+        return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+    }
+
+    private int nbAutorisations() {
         int ok = 0;
         boolean[] etats = {droitProtege(), droitSysteme(), droitWifi(), droitBluetooth(),
-                ZeusAccueilService.actif(this) || ZeusAccueilService.accueilParDefaut(this)};
+                ZeusAccueilService.actif(this) || ZeusAccueilService.accueilParDefaut(this), droitMaj()};
         for (boolean b : etats) if (b) ok++;
-        return ok + " / " + etats.length;
+        return ok;
+    }
+
+    private String resumeAutorisations() {
+        return nbAutorisations() + " / " + TOTAL_AUTORISATIONS;
+    }
+
+    /** Demande d'un coup tout ce qu'Android permet de demander, puis la suite au retour. */
+    private void toutAutoriser() {
+        List<String> manquent = new ArrayList<>();
+        if (!droitWifi()) {
+            manquent.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
+            manquent.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (!droitBluetooth()) {
+            manquent.add("android.permission.BLUETOOTH_SCAN");
+            manquent.add("android.permission.BLUETOOTH_CONNECT");
+        }
+        if (!manquent.isEmpty()) {
+            demander(manquent.toArray(new String[0]));
+            return;
+        }
+        if (!droitSysteme()) {
+            ZeusDialogue.bulle(this, "Active « Zeus TV », puis reviens avec Retour");
+            vers(null, new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName()))).run();
+            return;
+        }
+        if (!droitMaj()) {
+            ZeusDialogue.bulle(this, "Active « Zeus TV », puis reviens avec Retour");
+            vers(null, new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:" + getPackageName()))).run();
+            return;
+        }
+        if (!ZeusAccueilService.actif(this) && !ZeusAccueilService.accueilParDefaut(this)) {
+            activerHome();
+            return;
+        }
+        if (!droitProtege()) {
+            ZeusDialogue.message(this, "Presque fini !",
+                    "Il ne reste que les « Réglages protégés » : Android les réserve aux outils sur PC.\n"
+                            + "Lance Zeus Boost (choix 1), il les accorde en une fois.", new String[]{"OK"}, null);
+            return;
+        }
+        ZeusDialogue.bulle(this, "\u2713 Zeus a toutes ses autorisations");
+    }
+
+    /** Grande carte du haut de l'ecran Autorisations : jauge + bouton. */
+    private View carteAutorisations() {
+        int ok = nbAutorisations();
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(22), dp(18), dp(22), dp(18));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Theme.alpha(acc, 0x40), Theme.alpha(accFonce, 0x22)});
+        g.setCornerRadius(dp(18));
+        g.setStroke(dp(1), Theme.alpha(accClair, 0x55));
+        c.setBackground(g);
+        LinearLayout haut = new LinearLayout(this);
+        haut.setGravity(Gravity.CENTER_VERTICAL);
+        TextView chiffre = texte(ok + "/" + TOTAL_AUTORISATIONS, 36, Color.WHITE, true);
+        haut.addView(chiffre);
+        TextView lib = texte(ok == TOTAL_AUTORISATIONS ? "Zeus a toutes ses autorisations \u2713"
+                : "autorisations accordées\nZeus peut faire plus si tu lui en donnes",
+                14, accClair, true);
+        lib.setPadding(dp(16), 0, 0, 0);
+        haut.addView(lib, new LinearLayout.LayoutParams(0, -2, 1f));
+        c.addView(haut);
+        FrameLayout barre = new FrameLayout(this);
+        GradientDrawable fb = new GradientDrawable();
+        fb.setCornerRadius(dp(5));
+        fb.setColor(0x26FFFFFF);
+        barre.setBackground(fb);
+        LinearLayout rempl = new LinearLayout(this);
+        View plein = new View(this);
+        GradientDrawable gp = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Theme.CYAN, acc});
+        gp.setCornerRadius(dp(5));
+        plein.setBackground(gp);
+        rempl.addView(plein, new LinearLayout.LayoutParams(0, -1, ok));
+        rempl.addView(new View(this), new LinearLayout.LayoutParams(0, -1, TOTAL_AUTORISATIONS - ok));
+        barre.addView(rempl, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(-1, dp(10));
+        lb.setMargins(0, dp(12), 0, 0);
+        c.addView(barre, lb);
+        LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(-1, -2);
+        lc.setMargins(0, dp(6), 0, dp(4));
+        c.setLayoutParams(lc);
+        return c;
     }
 
     private void besoinDroit(String quoi) {
@@ -1003,12 +1134,21 @@ public class ReglagesActivity extends Activity {
     }
 
     private void remplirAutorisations(String focusTag) {
-        TextView aide = texte("Le plus simple : Zeus Boost sur PC donne tout d'un coup, sans aucune fenêtre. "
-                + "Sinon, accorde-les ici une par une (Android affiche alors sa propre confirmation).",
+        liste.addView(carteAutorisations());
+        if (nbAutorisations() < TOTAL_AUTORISATIONS) {
+            liste.addView(ligne("tout", R.drawable.ic_eclair, "Tout autoriser",
+                    "Zeus demande tout, une chose après l'autre", "\u26A1 Go", new Runnable() {
+                        @Override
+                        public void run() {
+                            toutAutoriser();
+                        }
+                    }));
+        }
+        TextView aide = texte("Le plus rapide : Zeus Boost sur PC donne tout d'un coup, sans aucune fenêtre.",
                 13, Theme.TEXTE_DOUX, false);
-        aide.setPadding(dp(8), 0, 0, dp(6));
+        aide.setPadding(dp(8), dp(6), 0, dp(2));
         liste.addView(aide);
-        liste.addView(section("AUTORISATIONS"));
+        liste.addView(section("DÉTAIL"));
         final boolean p1 = droitProtege();
         liste.addView(ligne("a1", R.drawable.ic_code, "Réglages protégés",
                 "Animations, veille, sous-titres, heure, bouton Home direct",
@@ -1062,7 +1202,107 @@ public class ReglagesActivity extends Activity {
                         new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 android.net.Uri.parse("package:" + getPackageName())))));
         View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
-        if (cible == null) cible = liste.findViewWithTag("a1");
+        if (cible == null) cible = liste.findViewWithTag(nbAutorisations() < TOTAL_AUTORISATIONS ? "tout" : "a1");
+        if (cible != null) cible.requestFocus();
+    }
+
+    // ================================================================ applications Zeus
+
+    static void ouvrirPlayStore(Activity a) {
+        PackageManager pm = a.getPackageManager();
+        Intent i = pm.getLeanbackLaunchIntentForPackage("com.android.vending");
+        if (i == null) i = pm.getLaunchIntentForPackage("com.android.vending");
+        if (i == null) {
+            ZeusDialogue.bulle(a, "Le Play Store n'est pas sur cette télé");
+            return;
+        }
+        a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    /** Recherche vocale Google (le bouton micro de la telecommande, en un clic). */
+    static void rechercheGoogle(Activity a) {
+        ouvrirPremier(a, null,
+                new Intent(Intent.ACTION_ASSIST),
+                new Intent("android.search.action.GLOBAL_SEARCH"),
+                new Intent("android.speech.action.WEB_SEARCH"));
+    }
+
+    private void remplirApplis(String focusTag) {
+        final PackageManager pm = getPackageManager();
+        List<ApplicationInfo> toutes = new ArrayList<>();
+        for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
+            if (ai.packageName.equals(getPackageName())) continue;
+            boolean lancable = pm.getLeanbackLaunchIntentForPackage(ai.packageName) != null
+                    || pm.getLaunchIntentForPackage(ai.packageName) != null;
+            if (lancable) toutes.add(ai);
+        }
+        final java.text.Collator tri = java.text.Collator.getInstance(Locale.FRANCE);
+        Collections.sort(toutes, new java.util.Comparator<ApplicationInfo>() {
+            @Override
+            public int compare(ApplicationInfo x, ApplicationInfo y) {
+                return tri.compare(String.valueOf(pm.getApplicationLabel(x)), String.valueOf(pm.getApplicationLabel(y)));
+            }
+        });
+        liste.addView(ligne("store", R.drawable.ic_magasin, "Installer des applis",
+                "Ouvrir le Play Store", null, new Runnable() {
+                    @Override
+                    public void run() {
+                        ouvrirPlayStore(ReglagesActivity.this);
+                    }
+                }));
+        liste.addView(section("MES APPLIS (" + toutes.size() + ")"));
+        for (final ApplicationInfo ai : toutes) {
+            final String nom = String.valueOf(pm.getApplicationLabel(ai));
+            final boolean systeme = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                    && (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+            Drawable icone;
+            try {
+                icone = pm.getApplicationIcon(ai);
+            } catch (Exception e) {
+                icone = getResources().getDrawable(R.drawable.ic_applis, getTheme());
+            }
+            liste.addView(ligneD("app:" + ai.packageName, icone, nom,
+                    systeme ? "Appli de la télé" : "Installée par toi", null, new Runnable() {
+                        @Override
+                        public void run() {
+                            final List<String> choix = new ArrayList<>();
+                            choix.add("Ouvrir");
+                            choix.add("Arrêter (libère la mémoire)");
+                            choix.add(systeme ? "Désactiver" : "Désinstaller");
+                            choix.add("Plus d'options (Android)");
+                            ZeusDialogue.liste(ReglagesActivity.this, nom, choix.toArray(new String[0]),
+                                    new ZeusDialogue.Choix() {
+                                        @Override
+                                        public void choisi(int i) {
+                                            String c = choix.get(i);
+                                            if (c.equals("Ouvrir")) {
+                                                Intent l = pm.getLeanbackLaunchIntentForPackage(ai.packageName);
+                                                if (l == null) l = pm.getLaunchIntentForPackage(ai.packageName);
+                                                if (l != null) startActivity(l.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                                            } else if (c.startsWith("Arrêter")) {
+                                                try {
+                                                    ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE))
+                                                            .killBackgroundProcesses(ai.packageName);
+                                                } catch (Exception ignore) {
+                                                }
+                                                ZeusDialogue.bulle(ReglagesActivity.this, "\u2713 " + nom + " arrêtée");
+                                            } else if (c.equals("Désinstaller")) {
+                                                try {
+                                                    startActivity(new Intent(Intent.ACTION_DELETE,
+                                                            android.net.Uri.parse("package:" + ai.packageName)));
+                                                } catch (Exception e) {
+                                                    ouvrirFiche(ai.packageName);
+                                                }
+                                            } else {
+                                                ouvrirFiche(ai.packageName);
+                                            }
+                                        }
+                                    });
+                        }
+                    }));
+        }
+        View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
+        if (cible == null) cible = liste.findViewWithTag("store");
         if (cible != null) cible.requestFocus();
     }
 
@@ -1254,6 +1494,11 @@ public class ReglagesActivity extends Activity {
     @SuppressWarnings("deprecation")
     private void remplirWifi(String focusTag) {
         if (!droitWifi()) {
+            if (!dejaDemande) {
+                dejaDemande = true;
+                demander(android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION);
+            }
             liste.addView(section("WI-FI"));
             liste.addView(ligne("permwifi", R.drawable.ic_wifi, "Autoriser Zeus à voir les Wi-Fi",
                     "Android appelle ça « localisation » : Zeus ne s'en sert que pour lister les réseaux",
@@ -1506,6 +1751,10 @@ public class ReglagesActivity extends Activity {
             return;
         }
         if (!droitBluetooth()) {
+            if (!dejaDemande) {
+                dejaDemande = true;
+                demander("android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT");
+            }
             liste.addView(section("BLUETOOTH"));
             liste.addView(ligne("permbt", R.drawable.ic_bluetooth, "Autoriser Zeus à voir les appareils",
                     "Pour associer casques, manettes et barres de son", "Autoriser", new Runnable() {
