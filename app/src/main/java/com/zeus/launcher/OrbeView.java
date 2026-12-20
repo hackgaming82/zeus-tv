@@ -42,6 +42,8 @@ public class OrbeView extends View {
     private long delai = 33;
     private long debut = SystemClock.uptimeMillis();
     private int dernierEclair = -1;
+    private long foudreJusqua = 0;
+    private int graineFoudre = 1000;
 
     public OrbeView(Context c) {
         super(c);
@@ -108,6 +110,14 @@ public class OrbeView extends View {
         }
     }
 
+    /** Fait frapper un eclair tout de suite (bouton Boost). */
+    public void foudre() {
+        graineFoudre++;
+        dernierEclair = -1;
+        foudreJusqua = SystemClock.uptimeMillis() + 450;
+        invalidate();
+    }
+
     public void arreter() {
         enMarche = false;
     }
@@ -129,7 +139,10 @@ public class OrbeView extends View {
 
         // Eclair : toutes les 7 s, pendant 0,25 s
         float phaseEclair = t % 7f;
-        boolean frappe = enMarche && eclairs && phaseEclair > 6.75f;
+        long maintenant = SystemClock.uptimeMillis();
+        boolean forcee = maintenant < foudreJusqua;
+        boolean frappe = (enMarche && eclairs && phaseEclair > 6.75f) || forcee;
+        if (forcee) phaseEclair = 6.75f + 0.25f * (1f - (foudreJusqua - maintenant) / 450f);
 
         float respire = 0.75f + 0.25f * (float) Math.sin(t * 2 * Math.PI / 3f);
         if (frappe) respire = 1.25f;
@@ -153,7 +166,7 @@ public class OrbeView extends View {
         dessinerPoint(c, cx, cy, r * 0.78f, t * 25f + 250f, dp(2), 0xFFFFFFFF);
 
         if (frappe) {
-            int numero = (int) (t / 7f);
+            int numero = forcee ? graineFoudre : (int) (t / 7f);
             if (numero != dernierEclair) {
                 dernierEclair = numero;
                 construireEclair(numero, cx, cy, r);
@@ -174,7 +187,7 @@ public class OrbeView extends View {
         logo.setBounds(x, y, x + taille, y + taille);
         logo.draw(c);
 
-        if (enMarche) postInvalidateDelayed(delai);
+        if (enMarche || forcee) postInvalidateDelayed(delai);
     }
 
     /** Eclair en zigzag, de l'anneau exterieur vers le logo. */

@@ -354,6 +354,49 @@ final class ZeusDialogue {
         if (premiere != null) premiere.requestFocus();
     }
 
+    /** Petite bulle Zeus en bas de l'ecran (a la place des messages gris d'Android). */
+    static void bulle(final Activity a, String message) {
+        try {
+            final ViewGroup racine = (ViewGroup) a.findViewById(android.R.id.content);
+            if (racine == null) return;
+            SharedPreferences p = a.getSharedPreferences("zeus", Activity.MODE_PRIVATE);
+            float d = a.getResources().getDisplayMetrics().density;
+            final TextView t = new TextView(a);
+            t.setText(message);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            t.setTextColor(Color.WHITE);
+            t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            t.setPadding((int) (24 * d), (int) (13 * d), (int) (24 * d), (int) (13 * d));
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{Theme.accent(p), Theme.fonce(p)});
+            g.setCornerRadius(28 * d);
+            g.setStroke((int) (1.5f * d), 0x66FFFFFF);
+            t.setBackground(g);
+            t.setElevation(20 * d);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = (int) (44 * d);
+            racine.addView(t, lp);
+            t.setAlpha(0f);
+            t.setTranslationY(30 * d);
+            t.animate().alpha(1f).translationY(0).setDuration(280)
+                    .setInterpolator(new OvershootInterpolator(1.5f)).start();
+            t.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    t.animate().alpha(0f).translationY(20 * a.getResources().getDisplayMetrics().density)
+                            .setDuration(260).withEndAction(new Runnable() {
+                                @Override
+                                public void run() {
+                                    racine.removeView(t);
+                                }
+                            }).start();
+                }
+            }, message.length() > 60 ? 4200 : 2600);
+        } catch (Exception ignore) {
+        }
+    }
+
     /** Pour placer des vues sur toute la largeur dans une carte (non utilise a l'exterieur). */
     @SuppressWarnings("unused")
     private static ViewGroup.LayoutParams plein() {

@@ -66,6 +66,18 @@
             android:name=".MajReceiver"
             android:exported="false" />
 
+        <!-- Ecran de veille Zeus -->
+        <service
+            android:name=".ZeusVeille"
+            android:exported="true"
+            android:label="Zeus TV"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- Bouton Home -> Zeus, sans ordinateur -->
         <service
             android:name=".ZeusAccueilService"

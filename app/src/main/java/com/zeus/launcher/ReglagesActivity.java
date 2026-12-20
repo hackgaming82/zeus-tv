@@ -454,8 +454,7 @@ public class ReglagesActivity extends Activity {
                     @Override
                     public void run() {
                         prefs.edit().remove("favoris").apply();
-                        Toast.makeText(ReglagesActivity.this, "Favoris remis par défaut",
-                                Toast.LENGTH_SHORT).show();
+                        ZeusDialogue.bulle(ReglagesActivity.this, "Favoris remis par défaut");
                     }
                 }));
         liste.addView(ligne("accueil", R.drawable.ic_maison, "Revoir l'intro",
@@ -486,9 +485,7 @@ public class ReglagesActivity extends Activity {
                 null, new Runnable() {
                     @Override
                     public void run() {
-                        Toast.makeText(ReglagesActivity.this,
-                                "Zeus coupe ses animations et libère sa mémoire dès que tu ouvres une appli.",
-                                Toast.LENGTH_LONG).show();
+                        ZeusDialogue.bulle(ReglagesActivity.this, "Zeus coupe ses animations et libère sa mémoire dès que tu ouvres une appli.");
                     }
                 }));
 
@@ -503,16 +500,14 @@ public class ReglagesActivity extends Activity {
                         if (MajZeus.dispo(prefs)) {
                             MajZeus.installer(ReglagesActivity.this, prefs);
                         } else {
-                            Toast.makeText(ReglagesActivity.this, "Recherche...", Toast.LENGTH_SHORT).show();
+                            ZeusDialogue.bulle(ReglagesActivity.this, "Recherche...");
                             MajZeus.verifierEnFond(prefs, new Runnable() {
                                 @Override
                                 public void run() {
                                     if (MajZeus.dispo(prefs)) {
                                         remplir("maj");
                                     } else {
-                                        Toast.makeText(ReglagesActivity.this,
-                                                "Zeus est à jour \u2713 (version " + Theme.VERSION + ")",
-                                                Toast.LENGTH_LONG).show();
+                                        ZeusDialogue.bulle(ReglagesActivity.this, "Zeus est à jour \u2713 (version " + Theme.VERSION + ")");
                                     }
                                 }
                             }, true);
@@ -544,12 +539,65 @@ public class ReglagesActivity extends Activity {
         recreate();
     }
 
+    // ------------------------------------------------------------ boost (outils partages)
+
+    /** Ferme les applis installees restees en fond. Renvoie les Mo gagnes. */
+    static long liberer(Context c) {
+        try {
+            ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo avant = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(avant);
+            for (ApplicationInfo ai : c.getPackageManager().getInstalledApplications(0)) {
+                if (ai.packageName.equals(c.getPackageName())) continue;
+                if ((ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
+                try {
+                    am.killBackgroundProcesses(ai.packageName);
+                } catch (Exception ignore) {
+                }
+            }
+            ActivityManager.MemoryInfo apres = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(apres);
+            return Math.max(0, (apres.availMem - avant.availMem) / (1024 * 1024));
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static final String[] ACCUEILS_ORIGINE = {
+            "com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher",
+            "com.google.android.leanbacklauncher"};
+
+    /** Nombre de services inutiles coupes sur la tele (par Zeus Boost ou a la main). */
+    static int servicesCoupes(Context c) {
+        int n = 0;
+        PackageManager pm = c.getPackageManager();
+        List<String> tous = new ArrayList<>();
+        for (String[] a : INUTILES) tous.add(a[0]);
+        tous.addAll(Arrays.asList(ACCUEILS_ORIGINE));
+        for (String p : tous) {
+            try {
+                if (!pm.getApplicationInfo(p, 0).enabled) n++;
+            } catch (Exception ignore) {
+            }
+        }
+        return n;
+    }
+
+    static boolean veilleZeus(Context c) {
+        try {
+            String v = Settings.Secure.getString(c.getContentResolver(), "screensaver_components");
+            return v != null && v.contains(c.getPackageName());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     // ------------------------------------------------------------ applis masquees
 
     private void reafficherApplis() {
         final List<String> liste2 = new ArrayList<>(prefs.getStringSet("masquees", new HashSet<String>()));
         if (liste2.isEmpty()) {
-            Toast.makeText(this, "Aucune appli masquée", Toast.LENGTH_SHORT).show();
+            ZeusDialogue.bulle(this, "Aucune appli masquée");
             return;
         }
         Collections.sort(liste2);
@@ -659,6 +707,37 @@ public class ReglagesActivity extends Activity {
     }
 
     private void remplirParametres(String focusTag) {
+        liste.addView(section("ZEUS BOOST"));
+        final int coupes = servicesCoupes(this);
+        liste.addView(ligne("boostetat", R.drawable.ic_eclair, coupes > 0 ? "Télé boostée par Zeus" : "Booster la télé",
+                coupes > 0 ? coupes + " services inutiles coupés, mémoire mieux gérée"
+                        : "Le vrai gain : un double-clic sur PC avec Zeus Boost",
+                coupes > 0 ? "Actif \u2713" : "Comment ?", new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.message(ReglagesActivity.this, coupes > 0 ? "Télé boostée" : "Zeus Boost",
+                                coupes > 0
+                                        ? "Zeus Boost a allégé ta télé : accueil d'origine coupé, services inutiles "
+                                        + "arrêtés, applis empêchées de tourner en fond, menus plus rapides.\n\n"
+                                        + "Pour tout annuler : relance Zeus Boost sur PC et choisis 2."
+                                        : "Zeus Boost va plus loin que l'appli (Android l'interdit aux applis) :\n\n"
+                                        + "1. Ici : Options pour les développeurs > Débogage USB\n"
+                                        + "2. Sur un PC Windows de la même box : télécharge ZEUS_BOOST.bat\n"
+                                        + "   sur github.com/hackgaming82/zeus-tv\n"
+                                        + "3. Double-clic dessus, puis choisis 1",
+                                new String[]{"OK"}, null);
+                    }
+                }));
+        liste.addView(ligne("boostnow", R.drawable.ic_puce, "Boost instantané",
+                "Ferme les applis restées ouvertes en fond, tout de suite", null, new Runnable() {
+                    @Override
+                    public void run() {
+                        long mo = liberer(ReglagesActivity.this);
+                        ZeusDialogue.bulle(ReglagesActivity.this, mo > 20
+                                ? "\u26A1 Boost : " + mo + " Mo libérés" : "\u26A1 Mémoire déjà au top");
+                    }
+                }));
+
         liste.addView(section("COMPTE ET RÉSEAU"));
         liste.addView(ligne("compte", R.drawable.ic_compte, "Compte Google",
                 "Se connecter, changer de compte, gérer la synchronisation", null, new Runnable() {
@@ -690,9 +769,26 @@ public class ReglagesActivity extends Activity {
                 vers("Système > Alimentation et énergie > Démarrage rapide (ou Mode veille)",
                         new Intent("android.settings.POWER_SETTINGS"),
                         new Intent("com.android.tv.settings.POWER_AND_ENERGY"))));
-        liste.addView(ligne("veille", R.drawable.ic_lune, "Écran de veille",
-                "Ce qui s'affiche quand la télé ne fait rien, et au bout de combien de temps", null,
-                vers("Système > Écran de veille", new Intent(Settings.ACTION_DREAM_SETTINGS))));
+        final boolean veille = veilleZeus(this);
+        liste.addView(ligne("veille", R.drawable.ic_lune, "Écran de veille Zeus",
+                "L'orbe et l'heure en grand quand la télé ne fait rien", veille ? "Activé \u2713" : "Choisir",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.message(ReglagesActivity.this, "Écran de veille Zeus",
+                                "Dans la page qui s'ouvre, choisis « Zeus TV » comme écran de veille, "
+                                        + "et règle au bout de combien de temps il s'affiche.\n\n"
+                                        + "(Zeus Boost sur PC l'active directement.)",
+                                new String[]{"Ouvrir", "Plus tard"}, new ZeusDialogue.Choix() {
+                                    @Override
+                                    public void choisi(int i) {
+                                        if (i == 0) ouvrirPremier(ReglagesActivity.this,
+                                                "Système > Écran de veille",
+                                                new Intent(Settings.ACTION_DREAM_SETTINGS));
+                                    }
+                                });
+                    }
+                }));
 
         liste.addView(section("APPLIS ET STOCKAGE"));
         liste.addView(ligne("zeusalleger", R.drawable.ic_etincelle, "Alléger la télé",
@@ -752,7 +848,7 @@ public class ReglagesActivity extends Activity {
                 }));
 
         View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
-        if (cible == null) cible = liste.findViewWithTag("compte");
+        if (cible == null) cible = liste.findViewWithTag("boostetat");
         if (cible != null) cible.requestFocus();
     }
 
@@ -760,7 +856,7 @@ public class ReglagesActivity extends Activity {
 
     private void activerHome() {
         if (ZeusAccueilService.accueilParDefaut(this)) {
-            Toast.makeText(this, "Zeus est déjà ton écran d'accueil \u2713", Toast.LENGTH_LONG).show();
+            ZeusDialogue.bulle(this, "Zeus est déjà ton écran d'accueil \u2713");
             return;
         }
         final boolean actif = ZeusAccueilService.actif(this);
@@ -849,9 +945,60 @@ public class ReglagesActivity extends Activity {
             }
         }
 
+        remplirFabricant();
+
         View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
         if (cible == null) cible = liste.findViewWithTag("liberer");
         if (cible != null) cible.requestFocus();
+    }
+
+    // Jamais propose : ce qui fait marcher la tele (telecommande, chaines, HDMI, son, mises a jour...)
+    private static final String[] PROTEGES = {
+            "setting", "setup", "wizard", "provision", "oobe", "rcu", "bt", "bluetooth", "remote",
+            "input", "tuner", "hdmi", "cec", "keyboard", "ime", "launcher", "update", "ota", "upgrade",
+            "provider", "system", "framework", "service", "media", "audio", "sound", "picture", "display",
+            "power", "network", "wifi", "gms", "gsf", "vending", "katniss", "webview", "packageinstaller",
+            "permission", "storage", "documents", "factory", "mtk", "mediatek", "dtv", "atv", "livetv",
+            "tvplayer", "tvcenter", "cast", "mediashell", "zeus", "play store", "youtube", "netflix"};
+    // Noms typiques d'applis du fabricant qui ne servent a rien
+    private static final String[] INUTILES_NOMS = {
+            "channel", "user center", "user agreement", "agreement", "feedback", "tips", "demo",
+            "shop", "game", "jeux", "weather", "météo", "appel vidéo", "video call", "messagerie",
+            "copydata", "magic connect", "t-cast", "smart manual", "e-manual", "home", "picks", "select"};
+
+    private void remplirFabricant() {
+        PackageManager pm = getPackageManager();
+        List<String[]> trouvees = new ArrayList<>();
+        for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
+            if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) == 0 || !ai.enabled) continue;
+            if (ai.packageName.startsWith("com.google.")) continue;       // deja dans la liste du dessus
+            boolean tele = pm.getLeanbackLaunchIntentForPackage(ai.packageName) != null;
+            boolean lancable = tele || pm.getLaunchIntentForPackage(ai.packageName) != null;
+            if (!lancable) continue;
+            String nom = String.valueOf(pm.getApplicationLabel(ai));
+            String test = (nom + " " + ai.packageName).toLowerCase(Locale.FRANCE);
+            boolean protege = false;
+            for (String m : PROTEGES) if (test.contains(m)) protege = true;
+            if (protege) continue;
+            boolean inutile = !tele;                                    // outil "telephone" du fabricant
+            for (String m : INUTILES_NOMS) if (nom.toLowerCase(Locale.FRANCE).contains(m)) inutile = true;
+            if (inutile) trouvees.add(new String[]{ai.packageName, nom});
+        }
+        if (trouvees.isEmpty()) return;
+        liste.addView(section("APPLIS DU FABRICANT (" + Build.MANUFACTURER.toUpperCase(Locale.FRANCE) + ")"));
+        TextView aide = texte("Coupe seulement celles dont tu ne te sers pas. Rien de vital n'est proposé ici.",
+                13, Theme.TEXTE_DOUX, false);
+        aide.setPadding(dp(8), 0, 0, dp(6));
+        liste.addView(aide);
+        for (final String[] a : trouvees) {
+            liste.addView(ligne("pkg:" + a[0], R.drawable.ic_applis, a[1], "Active : prend de la place",
+                    "Couper", new Runnable() {
+                        @Override
+                        public void run() {
+                            ouvrirFiche(a[0]);
+                        }
+                    }));
+        }
     }
 
     private void ouvrirFiche(String pkg) {
@@ -859,33 +1006,14 @@ public class ReglagesActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     android.net.Uri.parse("package:" + pkg)));
         } catch (Exception e) {
-            Toast.makeText(this, "Impossible d'ouvrir la fiche de cette appli", Toast.LENGTH_SHORT).show();
+            ZeusDialogue.bulle(this, "Impossible d'ouvrir la fiche de cette appli");
         }
     }
 
     private void libererMemoire() {
-        try {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            ActivityManager.MemoryInfo avant = new ActivityManager.MemoryInfo();
-            am.getMemoryInfo(avant);
-            for (ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
-                if (ai.packageName.equals(getPackageName())) continue;
-                // Jamais les applis du systeme : HDMI, chaines, son, reseau... doivent rester intacts.
-                if ((ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
-                try {
-                    am.killBackgroundProcesses(ai.packageName);
-                } catch (Exception ignore) {
-                }
-            }
-            ActivityManager.MemoryInfo apres = new ActivityManager.MemoryInfo();
-            am.getMemoryInfo(apres);
-            long gagne = Math.max(0, (apres.availMem - avant.availMem) / (1024 * 1024));
-            Toast.makeText(this, gagne > 20
-                    ? "\u26A1 " + gagne + " Mo libérés"
-                    : "\u26A1 Mémoire déjà propre", Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Ta télé ne permet pas cette action", Toast.LENGTH_SHORT).show();
-        }
+        long mo = liberer(this);
+        if (mo < 0) ZeusDialogue.bulle(this, "Ta télé ne permet pas cette action");
+        else ZeusDialogue.bulle(this, mo > 20 ? "\u26A1 " + mo + " Mo libérés" : "\u26A1 Mémoire déjà propre");
     }
 
     private void demanderPrenom() {

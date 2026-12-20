@@ -121,7 +121,7 @@ function Pret {
     return ($liste -match ([regex]::Escape($script:cible) + '\s+device'))
 }
 
-Titre 'ZEUS BOOST - redonne vie a ta tele'
+Titre 'ZEUS BOOST - redonne vie a ta tele (toutes marques Android TV)'
 Info 'Avant de commencer, sur la tele :'
 Info '  1. Parametres > Systeme > A propos > appuie 7 fois sur "Build"'
 Info '  2. Options pour les developpeurs > active "Debogage USB"'
@@ -206,6 +206,11 @@ if ($choix -eq '2') {
             'appli' { Sh ("cmd package install-existing " + $p[1]) | Out-Null; Sh ("pm enable " + $p[1]) | Out-Null; Ok ("Reactive : " + $p[1]) }
             'fond' { Sh ("cmd appops set " + $p[1] + " RUN_ANY_IN_BACKGROUND allow") | Out-Null; Sh ("am set-standby-bucket " + $p[1] + " active") | Out-Null }
             'memoire' { Sh 'device_config delete activity_manager max_cached_processes' | Out-Null; Sh 'device_config set_sync_disabled_for_tests none' | Out-Null; Ok 'Memoire : reglage d''origine' }
+            'veille' {
+                if ($p[1] -eq 'null') { Sh 'settings delete secure screensaver_components' | Out-Null }
+                else { Sh ("settings put secure screensaver_components " + $p[1]) | Out-Null }
+                Ok 'Ecran de veille d''origine'
+            }
             'animations' { foreach ($k in 'window_animation_scale', 'transition_animation_scale', 'animator_duration_scale') { Sh ("settings put global " + $k + " 1") | Out-Null }; Ok 'Animations : vitesse d''origine' }
             'acces' {
                 $act = Sh 'settings get secure enabled_accessibility_services'
@@ -267,8 +272,19 @@ if ($zeusOk) {
     Sh ("appops set " + $ZEUS + " REQUEST_INSTALL_PACKAGES allow") | Out-Null
     Ok 'Bouton Home : ouvre Zeus'
 
+    # Tous les accueils installes sur la tele (Google TV, TCL, Xiaomi PatchWall, Sony...)
+    $accueilsTele = @($ACCUEILS)
+    $q = Sh 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME'
+    foreach ($ligne in ($q -split "`n")) {
+        $l = $ligne.Trim()
+        if ($l -match '^([a-zA-Z][\w\.]+)/') {
+            $pk = $Matches[1]
+            if ($pk -ne $ZEUS -and $pk -ne 'com.android.tv.settings' -and $pk -ne 'com.android.settings' -and
+                $accueilsTele -notcontains $pk) { $accueilsTele += $pk }
+        }
+    }
     $actives = Sh 'pm list packages -e'
-    foreach ($p in $ACCUEILS) {
+    foreach ($p in $accueilsTele) {
         if ($actives -match ('package:' + [regex]::Escape($p) + '(\r|\n|$)')) {
             $r = Sh ("pm disable-user --user 0 " + $p)
             if ($r -match 'disabled') { Noter 'appli' $p }
@@ -276,6 +292,16 @@ if ($zeusOk) {
     }
     Sh ("cmd package set-home-activity " + $ZEUS + "/.MainActivity") | Out-Null
     Ok 'Accueil d''origine coupe (il ne tourne plus en fond)'
+
+    # Ecran de veille Zeus
+    $ancienne = Sh 'settings get secure screensaver_components'
+    if ($ancienne -notmatch 'com.zeus.launcher') {
+        if (-not $ancienne) { $ancienne = 'null' }
+        Noter 'veille' $ancienne
+        Sh 'settings put secure screensaver_components com.zeus.launcher/com.zeus.launcher.ZeusVeille' | Out-Null
+        Sh 'settings put secure screensaver_enabled 1' | Out-Null
+    }
+    Ok 'Ecran de veille Zeus active'
 }
 
 # 3. Services inutiles

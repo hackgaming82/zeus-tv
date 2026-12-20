@@ -596,7 +596,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pv = new LinearLayout.LayoutParams(dp(7), dp(7));
         pv.setMargins(dp(22), 0, dp(7), 0);
         barre.addView(pastilleVerte, pv);
-        barre.addView(texte("Mode léger  \u00B7  0 pub", 12, Theme.TEXTE_DOUX, true));
+        String etatBoost = ReglagesActivity.servicesCoupes(this) > 0 ? "boostée par Zeus" : "mode léger";
+        barre.addView(texte(Build.MANUFACTURER.toUpperCase() + " " + etatBoost + "  \u00B7  0 pub",
+                12, Theme.TEXTE_DOUX, true));
         if (profil == Theme.COMPLET) {
             ObjectAnimator pouls = ObjectAnimator.ofFloat(pastilleVerte, "alpha", 1f, 0.35f);
             pouls.setDuration(1400);
@@ -635,6 +637,12 @@ public class MainActivity extends Activity {
         pm.setMargins(0, 0, dp(14), 0);
         barre.addView(pastilleMaj, pm);
 
+        barre.addView(boutonRond(R.drawable.ic_eclair, new Runnable() {
+            @Override
+            public void run() {
+                boostInstantane();
+            }
+        }));
         barre.addView(boutonRond(R.drawable.ic_compte, new Runnable() {
             @Override
             public void run() {
@@ -703,6 +711,36 @@ public class MainActivity extends Activity {
         lp.setMargins(0, 0, dp(12), 0);
         f.setLayoutParams(lp);
         return f;
+    }
+
+    /** Bouton Boost : l'eclair frappe l'orbe et Zeus libere la memoire. */
+    private void boostInstantane() {
+        orbe.foudre();
+        if (profil != Theme.ECO) {
+            orbe.animate().scaleX(1.18f).scaleY(1.18f).setDuration(140).withEndAction(new Runnable() {
+                @Override
+                public void run() {
+                    orbe.animate().scaleX(1f).scaleY(1f).setDuration(380)
+                            .setInterpolator(new OvershootInterpolator(2.5f)).start();
+                }
+            }).start();
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final long mo = ReglagesActivity.liberer(getApplicationContext());
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        int coupes = ReglagesActivity.servicesCoupes(MainActivity.this);
+                        String fin = coupes > 0 ? "  \u00B7  télé boostée \u2713" : "";
+                        ZeusDialogue.bulle(MainActivity.this, mo > 20
+                                ? "\u26A1 Boost : " + mo + " Mo libérés" + fin
+                                : "\u26A1 Mémoire déjà au top" + fin);
+                    }
+                });
+            }
+        }).start();
     }
 
     private void ouvrirParametres() {
@@ -1388,7 +1426,7 @@ public class MainActivity extends Activity {
             } catch (Exception ignore) {
             }
         }
-        Toast.makeText(this, "Impossible d'ouvrir " + a.nom, Toast.LENGTH_SHORT).show();
+        ZeusDialogue.bulle(this, "Impossible d'ouvrir " + a.nom);
     }
 
     // ================================================================ favoris
@@ -1452,8 +1490,7 @@ public class MainActivity extends Activity {
                             favs.remove(a.pkg);
                             enregistrer(favs);
                             afficher(null);
-                            Toast.makeText(this, a.nom + " masquée (Réglages Zeus pour la retrouver)",
-                                    Toast.LENGTH_LONG).show();
+                            ZeusDialogue.bulle(this, a.nom + " masquée (Réglages Zeus pour la retrouver)");
                             return;
                         default:
                             try {

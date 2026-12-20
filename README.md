@@ -21,6 +21,11 @@ Sur beaucoup de télés Android TV / Google TV, l'écran d'accueil d'origine cha
 - **Reflet** qui passe sur le bouton principal
 - **▶ Reprendre** : rouvre en un clic la dernière appli utilisée
 - **Télé & HDMI** : accès direct à la TV et à chaque prise HDMI, avec le nom de l'appareil (PS5, box…) et un point vert quand il est branché
+- **⚡ Bouton Boost** sur l'accueil : l'éclair frappe l'orbe et Zeus libère la mémoire (« Boost : 180 Mo libérés »)
+- **Écran de veille Zeus** : l'orbe, l'heure et ton prénom en grand, qui bougent doucement pour ne pas marquer l'écran
+- **Paramètres Zeus** : état « Télé boostée », compte Google, Wi-Fi, image, son, veille, stockage… avec icônes et explications
+- **Alléger pour toutes les marques** : Zeus repère les applis inutiles du fabricant (TCL, Sony, Philips, Xiaomi…) sans jamais proposer ce qui est vital
+- **Fenêtres et clavier Zeus** : plus aucune fenêtre grise dans Zeus
 - **4 thèmes** : Violet Zeus, Cyan électrique, Rouge foudre, Or olympien
 - **Réglages Zeus** redessinés : prénom (« Bonsoir Henzo 👋 »), thème, animations, jauge de mémoire de la télé
 - **Bouton Home** : Zeus remplace l'accueil d'origine, sans ordinateur
