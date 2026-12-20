@@ -354,6 +354,132 @@ final class ZeusDialogue {
         if (premiere != null) premiere.requestFocus();
     }
 
+    /** Saisie d'un mot de passe (Wi-Fi) : minuscules, majuscules, chiffres et symboles. */
+    static void motDePasse(Activity a, String titre, final Saisie retour) {
+        final ZeusDialogue z = new ZeusDialogue(a, titre, null, 800);
+        final StringBuilder texte = new StringBuilder();
+        final boolean[] maj = {false};
+        final boolean[] visible = {false};
+
+        final TextView champ = z.texte("", 24, Color.WHITE, true);
+        champ.setGravity(Gravity.CENTER_VERTICAL);
+        champ.setPadding(z.dp(18), z.dp(9), z.dp(18), z.dp(9));
+        GradientDrawable fc = new GradientDrawable();
+        fc.setCornerRadius(z.dp(12));
+        fc.setColor(0xFF0D0B14);
+        fc.setStroke(z.dp(2), z.acc);
+        champ.setBackground(fc);
+        LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(-1, -2);
+        lc.setMargins(0, z.dp(12), 0, z.dp(10));
+        z.carte.addView(champ, lc);
+        final Runnable majChamp = new Runnable() {
+            @Override
+            public void run() {
+                StringBuilder vu = new StringBuilder();
+                for (int i = 0; i < texte.length(); i++) vu.append(visible[0] ? texte.charAt(i) : '\u2022');
+                champ.setText(texte.length() == 0 ? "Mot de passe\u258F" : vu + "\u258F");
+                champ.setTextColor(texte.length() == 0 ? 0xFF6B6480 : Color.WHITE);
+            }
+        };
+        majChamp.run();
+
+        String[][] touches = {
+                {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
+                {"a", "z", "e", "r", "t", "y", "u", "i", "o", "p"},
+                {"q", "s", "d", "f", "g", "h", "j", "k", "l", "m"},
+                {"w", "x", "c", "v", "b", "n", "@", ".", "_", "-"},
+                {"!", "?", "#", "*", "&", "$", "%", "+", "/", "="},
+        };
+        final java.util.List<TextView> lettres = new java.util.ArrayList<>();
+        LinearLayout clavier = new LinearLayout(a);
+        clavier.setOrientation(LinearLayout.VERTICAL);
+        clavier.setGravity(Gravity.CENTER_HORIZONTAL);
+        clavier.setClipChildren(false);
+        View premiere = null;
+        for (String[] ligne : touches) {
+            LinearLayout r = new LinearLayout(a);
+            r.setGravity(Gravity.CENTER);
+            r.setClipChildren(false);
+            for (final String c : ligne) {
+                final TextView k = z.element(c, false, 18);
+                if (Character.isLetter(c.charAt(0))) lettres.add(k);
+                k.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (texte.length() >= 63) return;
+                        texte.append(k.getText());
+                        majChamp.run();
+                    }
+                });
+                LinearLayout.LayoutParams lk = new LinearLayout.LayoutParams(z.dp(58), z.dp(42));
+                lk.setMargins(z.dp(4), z.dp(3), z.dp(4), z.dp(3));
+                r.addView(k, lk);
+                if (premiere == null) premiere = k;
+            }
+            clavier.addView(r);
+        }
+
+        LinearLayout bas = new LinearLayout(a);
+        bas.setGravity(Gravity.CENTER);
+        bas.setClipChildren(false);
+        final TextView bMaj = z.element("\u21E7 Maj", false, 15);
+        bMaj.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                maj[0] = !maj[0];
+                for (TextView l : lettres) {
+                    String t = l.getText().toString();
+                    l.setText(maj[0] ? t.toUpperCase() : t.toLowerCase());
+                }
+                bMaj.setText(maj[0] ? "\u21E7 MAJ" : "\u21E7 Maj");
+            }
+        });
+        TextView bEsp = z.element("Espace", false, 15);
+        bEsp.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                texte.append(' ');
+                majChamp.run();
+            }
+        });
+        TextView bEff = z.element("\u232B", false, 18);
+        bEff.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (texte.length() > 0) texte.setLength(texte.length() - 1);
+                majChamp.run();
+            }
+        });
+        final TextView bVoir = z.element("Afficher", false, 15);
+        bVoir.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                visible[0] = !visible[0];
+                bVoir.setText(visible[0] ? "Masquer" : "Afficher");
+                majChamp.run();
+            }
+        });
+        TextView bOk = z.element("Connecter \u2713", true, 15);
+        bOk.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                z.dialog.dismiss();
+                retour.valide(texte.toString());
+            }
+        });
+        int[] largeurs = {110, 170, 90, 120, 170};
+        TextView[] bs = {bMaj, bEsp, bEff, bVoir, bOk};
+        for (int i = 0; i < bs.length; i++) {
+            LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(z.dp(largeurs[i]), z.dp(44));
+            lb.setMargins(z.dp(4), z.dp(8), z.dp(4), 0);
+            bas.addView(bs[i], lb);
+        }
+        clavier.addView(bas);
+        z.carte.addView(clavier, new LinearLayout.LayoutParams(-1, -2));
+        z.dialog.show();
+        if (premiere != null) premiere.requestFocus();
+    }
+
     /** Petite bulle Zeus en bas de l'ecran (a la place des messages gris d'Android). */
     static void bulle(final Activity a, String message) {
         try {

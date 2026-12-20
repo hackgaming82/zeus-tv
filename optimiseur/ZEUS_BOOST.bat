@@ -189,7 +189,38 @@ Ok ("Connecte a : " + $marque + ' ' + $modele + "  (Android " + $android + ", " 
 Write-Host ''
 Write-Host '  1. BOOSTER LA TELE (recommande)' -ForegroundColor White
 Write-Host '  2. Tout remettre comme avant' -ForegroundColor White
+Write-Host '  3. Diagnostic image/son (fichier a envoyer pour ameliorer Zeus)' -ForegroundColor White
 $choix = Read-Host '  Ton choix'
+
+# =====================================================================
+#  DIAGNOSTIC (noms des reglages, sans donnees personnelles)
+# =====================================================================
+if ($choix -eq '3') {
+    Titre 'Diagnostic'
+    $utiles = 'picture|backlight|bright|contrast|sound|audio|dolby|surround|equal|tcl|mtk|mediatek|tv_|hdmi|cec|power|sleep|screensaver|standby|boot|instant|quick|eco|energy|color|hdr|mode'
+    $prive = 'id|token|pass|ssid|mac|serial|account|address|name|location|lat|lon|imei|phone|email|wifi_|bluetooth_addr'
+    $sortie = @("Zeus diagnostic - " + $marque + " " + $modele + " - Android " + $android + " (SDK " + $sdk + ")", "")
+    foreach ($table in 'system', 'global', 'secure') {
+        $sortie += "### $table"
+        foreach ($l in ((Sh ("settings list " + $table)) -split "`n")) {
+            $l = $l.Trim()
+            if (-not $l -or $l -notmatch '=') { continue }
+            $cle = ($l -split '=', 2)[0]
+            if ($cle -match $prive) { continue }
+            if ($cle -match $utiles) { $sortie += $l } else { $sortie += ($cle + '=...') }
+        }
+        $sortie += ''
+    }
+    $sortie += '### applis'
+    $sortie += ((Sh 'pm list packages -s') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match 'tcl|tct|mediatek|mtk|sony|droidtv|tpvision|mitv|xiaomi|hisense|vidaa|skyworth|picture|sound|audio' })
+    $bureau = [Environment]::GetFolderPath('Desktop')
+    if (-not $bureau -or -not (Test-Path $bureau)) { $bureau = $donnees }
+    $fichier = Join-Path $bureau ("zeus_diagnostic_" + ($modele -replace '[^A-Za-z0-9_-]', '_') + ".txt")
+    Set-Content -Path $fichier -Value $sortie -Encoding UTF8
+    Ok ("Fichier cree : " + $fichier)
+    Info 'Envoie ce fichier : il contient seulement les noms des reglages, sans tes donnees.'
+    Fin
+}
 
 # =====================================================================
 #  ANNULER
@@ -206,6 +237,11 @@ if ($choix -eq '2') {
             'appli' { Sh ("cmd package install-existing " + $p[1]) | Out-Null; Sh ("pm enable " + $p[1]) | Out-Null; Ok ("Reactive : " + $p[1]) }
             'fond' { Sh ("cmd appops set " + $p[1] + " RUN_ANY_IN_BACKGROUND allow") | Out-Null; Sh ("am set-standby-bucket " + $p[1] + " active") | Out-Null }
             'memoire' { Sh 'device_config delete activity_manager max_cached_processes' | Out-Null; Sh 'device_config set_sync_disabled_for_tests none' | Out-Null; Ok 'Memoire : reglage d''origine' }
+            'droits' {
+                foreach ($d in ($p[1] -split ',')) { Sh ("pm revoke " + $ZEUS + " " + $d) | Out-Null }
+                Sh ("appops set " + $ZEUS + " WRITE_SETTINGS default") | Out-Null
+                Ok 'Autorisations de Zeus retirees'
+            }
             'veille' {
                 if ($p[1] -eq 'null') { Sh 'settings delete secure screensaver_components' | Out-Null }
                 else { Sh ("settings put secure screensaver_components " + $p[1]) | Out-Null }
@@ -271,6 +307,15 @@ if ($zeusOk) {
     }
     Sh ("appops set " + $ZEUS + " REQUEST_INSTALL_PACKAGES allow") | Out-Null
     Ok 'Bouton Home : ouvre Zeus'
+
+    # Toutes les autorisations de Zeus d'un coup (aucune fenetre a valider sur la tele)
+    $droits = @('android.permission.WRITE_SECURE_SETTINGS', 'android.permission.ACCESS_FINE_LOCATION',
+        'android.permission.ACCESS_COARSE_LOCATION')
+    if ($sdk -ge 31) { $droits += 'android.permission.BLUETOOTH_SCAN'; $droits += 'android.permission.BLUETOOTH_CONNECT' }
+    foreach ($d in $droits) { Sh ("pm grant " + $ZEUS + " " + $d) | Out-Null }
+    Sh ("appops set " + $ZEUS + " WRITE_SETTINGS allow") | Out-Null
+    Noter 'droits' ($droits -join ',')
+    Ok 'Zeus a toutes ses autorisations (reglages, Wi-Fi, Bluetooth)'
 
     # Tous les accueils installes sur la tele (Google TV, TCL, Xiaomi PatchWall, Sony...)
     $accueilsTele = @($ACCUEILS)

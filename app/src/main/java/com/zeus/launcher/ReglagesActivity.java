@@ -6,6 +6,18 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.media.AudioManager;
+import android.net.wifi.ScanResult;
+import android.net.wifi.WifiConfiguration;
+import android.net.wifi.WifiManager;
+import android.net.wifi.WifiNetworkSuggestion;
+import android.view.KeyEvent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -42,7 +54,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -58,6 +72,12 @@ public class ReglagesActivity extends Activity {
     private int index;
     private boolean nettoyage;
     private boolean parametres;
+    private String mode = "";
+    private final Map<String, TextView> valeurs = new HashMap<>();
+    private final List<BluetoothDevice> trouves = new ArrayList<>();
+    private BroadcastReceiver recepteurBt;
+    private boolean recherche;
+    private static final int DEMANDE = 42;
     private boolean dejaAffiche;
 
     /** Applis inutiles connues (services Google TV + applis partenaires preinstallees). */
@@ -92,9 +112,12 @@ public class ReglagesActivity extends Activity {
         accClair = Theme.clair(prefs);
         nettoyage = "nettoyage".equals(getIntent().getStringExtra("mode"));
         parametres = "parametres".equals(getIntent().getStringExtra("mode"));
+        mode = getIntent().getStringExtra("mode") == null ? "" : getIntent().getStringExtra("mode");
+        if (mode.equals("bluetooth")) ecouterBluetooth();
+        if (mode.equals("wifi")) scanWifi();
         setContentView(construire());
         remplir(etat != null ? etat.getString("focus") : getIntent().getStringExtra("focus"));
-        if (!nettoyage && !parametres) {
+        if (!nettoyage && !parametres && mode.isEmpty()) {
             MajZeus.verifierEnFond(prefs, new Runnable() {
                 @Override
                 public void run() {
@@ -191,7 +214,9 @@ public class ReglagesActivity extends Activity {
         orbe.setImagesParSeconde(profil == Theme.COMPLET ? 30 : 20);
         gauche.addView(orbe, new LinearLayout.LayoutParams(dp(150), dp(150)));
 
-        TextView titre = texte(nettoyage ? "Alléger" : parametres ? "Paramètres" : "Réglages Zeus",
+        TextView titre = texte(nettoyage ? "Alléger" : parametres ? "Paramètres" : mode.equals("wifi") ? "Wi-Fi"
+                        : mode.equals("bluetooth") ? "Bluetooth" : mode.equals("autorisations") ? "Autorisations"
+                        : "Réglages Zeus",
                 parametres ? 28 : 26, Color.WHITE, true);
         titre.setPadding(0, dp(12), 0, 0);
         gauche.addView(titre);
@@ -325,6 +350,7 @@ public class ReglagesActivity extends Activity {
 
         if (valeur != null) {
             TextView v = texte(valeur, 13, accClair, true);
+            valeurs.put(tag, v);
             GradientDrawable pf = new GradientDrawable();
             pf.setCornerRadius(dp(20));
             pf.setColor(Theme.alpha(acc, 0x2A));
@@ -376,6 +402,18 @@ public class ReglagesActivity extends Activity {
         }
         if (parametres) {
             remplirParametres(focusTag);
+            return;
+        }
+        if (mode.equals("wifi")) {
+            remplirWifi(focusTag);
+            return;
+        }
+        if (mode.equals("bluetooth")) {
+            remplirBluetooth(focusTag);
+            return;
+        }
+        if (mode.equals("autorisations")) {
+            remplirAutorisations(focusTag);
             return;
         }
         String prenom = prefs.getString("prenom", "");
@@ -738,6 +776,8 @@ public class ReglagesActivity extends Activity {
                     }
                 }));
 
+        remplirRapides();
+
         liste.addView(section("COMPTE ET RÉSEAU"));
         liste.addView(ligne("compte", R.drawable.ic_compte, "Compte Google",
                 "Se connecter, changer de compte, gérer la synchronisation", null, new Runnable() {
@@ -748,11 +788,10 @@ public class ReglagesActivity extends Activity {
                 }));
         liste.addView(ligne("wifi", R.drawable.ic_wifi, "Wi-Fi et réseau",
                 "Choisir son Wi-Fi, mot de passe, câble Ethernet", reseau(),
-                vers("Réseau et Internet", new Intent(Settings.ACTION_WIFI_SETTINGS),
-                        new Intent(Settings.ACTION_WIRELESS_SETTINGS))));
+                ouvrirMode("wifi")));
         liste.addView(ligne("bluetooth", R.drawable.ic_bluetooth, "Bluetooth et télécommandes",
                 "Associer une télécommande, une manette, un casque ou une barre de son", null,
-                vers("Télécommandes et accessoires", new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
+                ouvrirMode("bluetooth")));
 
         liste.addView(section("IMAGE ET SON"));
         liste.addView(ligne("image", R.drawable.ic_image, "Image",
@@ -775,6 +814,10 @@ public class ReglagesActivity extends Activity {
                 new Runnable() {
                     @Override
                     public void run() {
+                        if (droitProtege()) {
+                            basculerVeille();
+                            return;
+                        }
                         ZeusDialogue.message(ReglagesActivity.this, "Écran de veille Zeus",
                                 "Dans la page qui s'ouvre, choisis « Zeus TV » comme écran de veille, "
                                         + "et règle au bout de combien de temps il s'affiche.\n\n"
@@ -838,6 +881,9 @@ public class ReglagesActivity extends Activity {
                 vers(null, new Intent(Settings.ACTION_SETTINGS))));
 
         liste.addView(section("ZEUS"));
+        liste.addView(ligne("autorisations", R.drawable.ic_info, "Autorisations de Zeus",
+                "Ce que Zeus a le droit de régler à ta place", resumeAutorisations(),
+                ouvrirMode("autorisations")));
         liste.addView(ligne("zeus", R.drawable.ic_maison, "Réglages Zeus",
                 "Prénom, couleur, animations, bouton Home, mises à jour", "Zeus " + Theme.VERSION,
                 new Runnable() {
@@ -852,9 +898,675 @@ public class ReglagesActivity extends Activity {
         if (cible != null) cible.requestFocus();
     }
 
+    // ================================================================ autorisations
+
+    private boolean permis(String p) {
+        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean droitProtege() {
+        return permis("android.permission.WRITE_SECURE_SETTINGS");
+    }
+
+    private boolean droitSysteme() {
+        return Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this);
+    }
+
+    private boolean droitWifi() {
+        return permis(android.Manifest.permission.ACCESS_FINE_LOCATION);
+    }
+
+    private boolean droitBluetooth() {
+        return Build.VERSION.SDK_INT < 31
+                || (permis("android.permission.BLUETOOTH_SCAN") && permis("android.permission.BLUETOOTH_CONNECT"));
+    }
+
+    private void demander(String... perms) {
+        if (Build.VERSION.SDK_INT >= 23) requestPermissions(perms, DEMANDE);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (mode.equals("wifi")) scanWifi();
+        View f = getCurrentFocus();
+        index = 1000;
+        remplir(f != null && f.getTag() != null ? f.getTag().toString() : null);
+    }
+
+    private Runnable ouvrirMode(final String m) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(ReglagesActivity.this, ReglagesActivity.class).putExtra("mode", m));
+            }
+        };
+    }
+
+    private String resumeAutorisations() {
+        int ok = 0;
+        boolean[] etats = {droitProtege(), droitSysteme(), droitWifi(), droitBluetooth(),
+                ZeusAccueilService.actif(this) || ZeusAccueilService.accueilParDefaut(this)};
+        for (boolean b : etats) if (b) ok++;
+        return ok + " / " + etats.length;
+    }
+
+    private void besoinDroit(String quoi) {
+        ZeusDialogue.message(this, "Autorisation nécessaire",
+                "Pour régler " + quoi + " depuis Zeus, il faut lui donner l'autorisation.",
+                new String[]{"Voir les autorisations", "Plus tard"}, new ZeusDialogue.Choix() {
+                    @Override
+                    public void choisi(int i) {
+                        if (i == 0) ouvrirMode("autorisations").run();
+                    }
+                });
+    }
+
+    private void remplirAutorisations(String focusTag) {
+        TextView aide = texte("Le plus simple : Zeus Boost sur PC donne tout d'un coup, sans aucune fenêtre. "
+                + "Sinon, accorde-les ici une par une (Android affiche alors sa propre confirmation).",
+                13, Theme.TEXTE_DOUX, false);
+        aide.setPadding(dp(8), 0, 0, dp(6));
+        liste.addView(aide);
+        liste.addView(section("AUTORISATIONS"));
+        final boolean p1 = droitProtege();
+        liste.addView(ligne("a1", R.drawable.ic_code, "Réglages protégés",
+                "Animations, veille, sous-titres, heure, bouton Home direct",
+                p1 ? "Accordé \u2713" : "Zeus Boost", new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.message(ReglagesActivity.this, "Réglages protégés",
+                                p1 ? "C'est accordé : Zeus peut régler ces options directement."
+                                        : "Android réserve ce droit aux outils sur PC : lance Zeus Boost "
+                                        + "(github.com/hackgaming82/zeus-tv) et choisis 1. Il l'accorde en une fois.",
+                                new String[]{"OK"}, null);
+                    }
+                }));
+        liste.addView(ligne("a2", R.drawable.ic_reglages, "Réglages du système",
+                "Taille du texte, délai de l'écran de veille",
+                droitSysteme() ? "Accordé \u2713" : "Autoriser",
+                vers("Applications > Accès spéciaux > Modifier les paramètres système",
+                        new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + getPackageName())))));
+        liste.addView(ligne("a3", R.drawable.ic_wifi, "Réseaux Wi-Fi",
+                "Android l'appelle « localisation » : c'est pour voir les Wi-Fi autour",
+                droitWifi() ? "Accordé \u2713" : "Autoriser", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitWifi()) demander(android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                android.Manifest.permission.ACCESS_COARSE_LOCATION);
+                    }
+                }));
+        liste.addView(ligne("a4", R.drawable.ic_bluetooth, "Appareils Bluetooth",
+                "Casques, manettes, barres de son",
+                droitBluetooth() ? "Accordé \u2713" : "Autoriser", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitBluetooth()) demander("android.permission.BLUETOOTH_SCAN",
+                                "android.permission.BLUETOOTH_CONNECT");
+                    }
+                }));
+        final boolean home = ZeusAccueilService.actif(this) || ZeusAccueilService.accueilParDefaut(this);
+        liste.addView(ligne("a5", R.drawable.ic_maison, "Bouton Home",
+                "Le bouton Home de la télécommande ouvre Zeus",
+                home ? "Accordé \u2713" : "Activer", new Runnable() {
+                    @Override
+                    public void run() {
+                        activerHome();
+                    }
+                }));
+        boolean maj = Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+        liste.addView(ligne("a6", R.drawable.ic_maj_systeme, "Mises à jour de Zeus",
+                "Installer les nouvelles versions par le Wi-Fi",
+                maj ? "Accordé \u2713" : "Autoriser",
+                vers("Applications > Accès spéciaux > Installer des applis inconnues",
+                        new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                android.net.Uri.parse("package:" + getPackageName())))));
+        View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
+        if (cible == null) cible = liste.findViewWithTag("a1");
+        if (cible != null) cible.requestFocus();
+    }
+
+    // ================================================================ reglages rapides
+
+    private static final int[] DELAIS_VEILLE = {300000, 600000, 900000, 1800000};
+    private static final String[] NOMS_VEILLE = {"5 min", "10 min", "15 min", "30 min"};
+    private static final int[] DELAIS_ARRET = {-1, 3600000, 7200000, 14400000};
+    private static final String[] NOMS_ARRET = {"Jamais", "1 h", "2 h", "4 h"};
+    private static final float[] TEXTES = {0.85f, 1f, 1.15f, 1.3f};
+    private static final String[] NOMS_TEXTES = {"Petit", "Normal", "Grand", "Très grand"};
+
+    private String barreVolume(AudioManager am) {
+        int v = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        int m = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        boolean muet = Build.VERSION.SDK_INT >= 23 && am.isStreamMute(AudioManager.STREAM_MUSIC);
+        if (muet) return "\uD83D\uDD07 Coupé";
+        int pleins = Math.round(8f * v / m);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 8; i++) b.append(i < pleins ? '\u25AE' : '\u25AF');
+        return b + "  " + (100 * v / m) + " %";
+    }
+
+    private int indexProche(int[] t, int v) {
+        int best = 0;
+        for (int i = 0; i < t.length; i++) if (Math.abs((long) t[i] - v) < Math.abs((long) t[best] - v)) best = i;
+        return best;
+    }
+
+    private void remplirRapides() {
+        liste.addView(section("RÉGLAGES RAPIDES"));
+        final AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        View vol = ligne("volume", R.drawable.ic_son, "Volume",
+                "\u25C0 \u25B6 pour régler, OK pour couper le son", barreVolume(am), new Runnable() {
+                    @Override
+                    public void run() {
+                        if (Build.VERSION.SDK_INT >= 23) {
+                            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0);
+                        }
+                        TextView t = valeurs.get("volume");
+                        if (t != null) t.setText(barreVolume(am));
+                    }
+                });
+        vol.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int code, KeyEvent e) {
+                if (code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+                if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                            code == KeyEvent.KEYCODE_DPAD_RIGHT ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER,
+                            AudioManager.FLAG_PLAY_SOUND);
+                    TextView t = valeurs.get("volume");
+                    if (t != null) t.setText(barreVolume(am));
+                }
+                return true;
+            }
+        });
+        liste.addView(vol);
+
+        final android.content.ContentResolver cr = getContentResolver();
+        // Sous-titres
+        final boolean st = Settings.Secure.getInt(cr, "accessibility_captioning_enabled", 0) == 1;
+        liste.addView(ligne("soustitres", R.drawable.ic_accessibilite, "Sous-titres",
+                "Afficher les sous-titres quand l'appli en propose", st ? "Activés" : "Désactivés", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitProtege()) { besoinDroit("les sous-titres"); return; }
+                        Settings.Secure.putInt(cr, "accessibility_captioning_enabled", st ? 0 : 1);
+                        rafraichir("soustitres");
+                    }
+                }));
+        // Taille du texte
+        float fs = Settings.System.getFloat(cr, Settings.System.FONT_SCALE, 1f);
+        int it = 0;
+        for (int i = 0; i < TEXTES.length; i++) if (Math.abs(TEXTES[i] - fs) < Math.abs(TEXTES[it] - fs)) it = i;
+        final int texteActuel = it;
+        liste.addView(ligne("texte", R.drawable.ic_langue, "Taille du texte",
+                "Le texte de toute la télé (menus, applis)", NOMS_TEXTES[texteActuel], new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitSysteme()) { besoinDroit("la taille du texte"); return; }
+                        Settings.System.putFloat(cr, Settings.System.FONT_SCALE,
+                                TEXTES[(texteActuel + 1) % TEXTES.length]);
+                        rafraichir("texte");
+                    }
+                }));
+        // Animations de la tele
+        float an = Settings.Global.getFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        final int ia = an == 0f ? 2 : an < 0.75f ? 0 : 1;
+        final String[] nomsAnim = {"Rapides", "Normales", "Aucune"};
+        final float[] valAnim = {0.5f, 1f, 0f};
+        liste.addView(ligne("anims", R.drawable.ic_etincelle, "Animations de la télé",
+                "Vitesse des menus d'Android (pas celles de Zeus)", nomsAnim[ia], new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitProtege()) { besoinDroit("les animations"); return; }
+                        float v = valAnim[(ia + 1) % 3];
+                        Settings.Global.putFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, v);
+                        Settings.Global.putFloat(cr, Settings.Global.TRANSITION_ANIMATION_SCALE, v);
+                        Settings.Global.putFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, v);
+                        rafraichir("anims");
+                    }
+                }));
+        // Delai ecran de veille
+        final int iv = indexProche(DELAIS_VEILLE, Settings.System.getInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, 600000));
+        liste.addView(ligne("delaiveille", R.drawable.ic_lune, "Écran de veille après",
+                "Temps sans rien faire avant l'écran de veille", NOMS_VEILLE[iv], new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitSysteme()) { besoinDroit("le délai de veille"); return; }
+                        Settings.System.putInt(cr, Settings.System.SCREEN_OFF_TIMEOUT,
+                                DELAIS_VEILLE[(iv + 1) % DELAIS_VEILLE.length]);
+                        rafraichir("delaiveille");
+                    }
+                }));
+        // Mise en veille de la tele
+        final int ix = indexProche(DELAIS_ARRET, Settings.Secure.getInt(cr, "sleep_timeout", -1));
+        liste.addView(ligne("arret", R.drawable.ic_alim, "Mise en veille de la télé",
+                "Éteindre tout seul si personne ne touche à la télécommande", NOMS_ARRET[ix], new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitProtege()) { besoinDroit("la mise en veille"); return; }
+                        Settings.Secure.putInt(cr, "sleep_timeout", DELAIS_ARRET[(ix + 1) % DELAIS_ARRET.length]);
+                        rafraichir("arret");
+                    }
+                }));
+        // Heure automatique
+        final boolean auto = Settings.Global.getInt(cr, Settings.Global.AUTO_TIME, 1) == 1;
+        liste.addView(ligne("heure", R.drawable.ic_horloge, "Heure automatique",
+                "Mettre la télé à l'heure par internet", auto ? "Activée" : "Désactivée", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitProtege()) { besoinDroit("l'heure automatique"); return; }
+                        Settings.Global.putInt(cr, Settings.Global.AUTO_TIME, auto ? 0 : 1);
+                        rafraichir("heure");
+                    }
+                }));
+    }
+
+    private void rafraichir(String tag) {
+        index = 1000;
+        remplir(tag);
+    }
+
+    /** Ecran de veille Zeus on/off (direct si Zeus a les reglages proteges). */
+    private void basculerVeille() {
+        android.content.ContentResolver cr = getContentResolver();
+        try {
+            if (veilleZeus(this)) {
+                Settings.Secure.putInt(cr, "screensaver_enabled", 0);
+                Settings.Secure.putString(cr, "screensaver_components", "");
+                ZeusDialogue.bulle(this, "Écran de veille Zeus désactivé");
+            } else {
+                Settings.Secure.putString(cr, "screensaver_components",
+                        getPackageName() + "/" + ZeusVeille.class.getName());
+                Settings.Secure.putInt(cr, "screensaver_enabled", 1);
+                ZeusDialogue.bulle(this, "\u2713 Écran de veille Zeus activé");
+            }
+        } catch (Exception e) {
+            ZeusDialogue.bulle(this, "Ta télé refuse ce réglage");
+        }
+        rafraichir("veille");
+    }
+
+    // ================================================================ Wi-Fi Zeus
+
+    private WifiManager wifi() {
+        return (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void scanWifi() {
+        try {
+            if (droitWifi()) wifi().startScan();
+        } catch (Exception ignore) {
+        }
+        liste.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing() && mode.equals("wifi")) {
+                    View f = getCurrentFocus();
+                    index = 1000;
+                    remplir(f != null && f.getTag() != null ? f.getTag().toString() : null);
+                }
+            }
+        }, 3500);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void remplirWifi(String focusTag) {
+        if (!droitWifi()) {
+            liste.addView(section("WI-FI"));
+            liste.addView(ligne("permwifi", R.drawable.ic_wifi, "Autoriser Zeus à voir les Wi-Fi",
+                    "Android appelle ça « localisation » : Zeus ne s'en sert que pour lister les réseaux",
+                    "Autoriser", new Runnable() {
+                        @Override
+                        public void run() {
+                            demander(android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                    android.Manifest.permission.ACCESS_COARSE_LOCATION);
+                        }
+                    }));
+            liste.findViewWithTag("permwifi").requestFocus();
+            return;
+        }
+        WifiManager wm = wifi();
+        if (!wm.isWifiEnabled()) {
+            liste.addView(section("WI-FI"));
+            liste.addView(ligne("wifioff", R.drawable.ic_wifi, "Le Wi-Fi est coupé", "Allume-le dans Android",
+                    "Ouvrir", vers("Réseau et Internet", new Intent(Settings.ACTION_WIFI_SETTINGS))));
+            liste.findViewWithTag("wifioff").requestFocus();
+            return;
+        }
+        String actuel = "";
+        try {
+            actuel = wm.getConnectionInfo().getSSID().replace("\"", "");
+            if (actuel.contains("unknown ssid")) actuel = "";
+        } catch (Exception ignore) {
+        }
+        liste.addView(section("CONNECTÉ"));
+        liste.addView(ligne("wifiactuel", R.drawable.ic_wifi, actuel.isEmpty() ? "Pas de Wi-Fi" : actuel,
+                reseau(), actuel.isEmpty() ? null : "\u2713", new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.bulle(ReglagesActivity.this, "Connecté \u00B7 " + reseau());
+                    }
+                }));
+
+        Map<String, ScanResult> meilleurs = new HashMap<>();
+        try {
+            for (ScanResult r : wm.getScanResults()) {
+                if (r.SSID == null || r.SSID.isEmpty()) continue;
+                ScanResult d = meilleurs.get(r.SSID);
+                if (d == null || r.level > d.level) meilleurs.put(r.SSID, r);
+            }
+        } catch (Exception ignore) {
+        }
+        List<ScanResult> res = new ArrayList<>(meilleurs.values());
+        Collections.sort(res, new java.util.Comparator<ScanResult>() {
+            @Override
+            public int compare(ScanResult x, ScanResult y) {
+                return y.level - x.level;
+            }
+        });
+        liste.addView(section("RÉSEAUX AUTOUR (" + res.size() + ")"));
+        int n = 0;
+        for (final ScanResult r : res) {
+            if (++n > 20) break;
+            if (r.SSID.equals(actuel)) continue;
+            final boolean protege = r.capabilities != null
+                    && (r.capabilities.contains("WPA") || r.capabilities.contains("SAE") || r.capabilities.contains("WEP"));
+            final boolean wpa3 = r.capabilities != null && r.capabilities.contains("SAE") && !r.capabilities.contains("PSK");
+            int niveau = WifiManager.calculateSignalLevel(r.level, 4);
+            String signal = niveau >= 3 ? "Excellent" : niveau == 2 ? "Bon" : niveau == 1 ? "Moyen" : "Faible";
+            liste.addView(ligne("ssid:" + r.SSID, R.drawable.ic_wifi, r.SSID,
+                    "Signal " + signal + (protege ? " \u00B7 \uD83D\uDD12 protégé" : " \u00B7 ouvert"),
+                    "Se connecter", new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!protege) {
+                                connecterWifi(r.SSID, null, false);
+                                return;
+                            }
+                            ZeusDialogue.motDePasse(ReglagesActivity.this, "Wi-Fi « " + r.SSID + " »",
+                                    new ZeusDialogue.Saisie() {
+                                        @Override
+                                        public void valide(String mdp) {
+                                            connecterWifi(r.SSID, mdp, wpa3);
+                                        }
+                                    });
+                        }
+                    }));
+        }
+        liste.addView(section("OUTILS"));
+        liste.addView(ligne("wifiscan", R.drawable.ic_reset, "Actualiser", "Chercher à nouveau les réseaux", null,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.bulle(ReglagesActivity.this, "Recherche des réseaux...");
+                        scanWifi();
+                    }
+                }));
+        liste.addView(ligne("wifiandroid", R.drawable.ic_tout, "Réglages Wi-Fi avancés",
+                "Oublier un réseau, IP fixe, proxy (écran d'Android)", null,
+                vers("Réseau et Internet", new Intent(Settings.ACTION_WIFI_SETTINGS))));
+        View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
+        if (cible == null) cible = liste.findViewWithTag("wifiactuel");
+        if (cible != null) cible.requestFocus();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void connecterWifi(String ssid, String mdp, boolean wpa3) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                WifiNetworkSuggestion.Builder b = new WifiNetworkSuggestion.Builder().setSsid(ssid);
+                if (mdp != null) {
+                    if (wpa3) b.setWpa3Passphrase(mdp);
+                    else b.setWpa2Passphrase(mdp);
+                }
+                ArrayList<WifiNetworkSuggestion> l = new ArrayList<>();
+                l.add(b.build());
+                if (Build.VERSION.SDK_INT >= 30) {
+                    // Enregistre le reseau comme si tu l'avais ajoute toi-meme (Android confirme une fois)
+                    try {
+                        Intent i = new Intent(Settings.ACTION_WIFI_ADD_NETWORKS);
+                        i.putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, l);
+                        startActivityForResult(i, 7);
+                        return;
+                    } catch (Exception ignore) {
+                    }
+                }
+                WifiManager wm = wifi();
+                wm.removeNetworkSuggestions(l);
+                int r = wm.addNetworkSuggestions(l);
+                ZeusDialogue.bulle(this, r == WifiManager.STATUS_NETWORK_SUGGESTIONS_SUCCESS
+                        ? "\u2713 « " + ssid + " » ajouté : la télé va s'y connecter"
+                        : "La télé a refusé ce réseau");
+            } else {
+                WifiManager wm = wifi();
+                WifiConfiguration c = new WifiConfiguration();
+                c.SSID = "\"" + ssid + "\"";
+                if (mdp == null) c.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE);
+                else c.preSharedKey = "\"" + mdp + "\"";
+                int id = wm.addNetwork(c);
+                wm.disconnect();
+                wm.enableNetwork(id, true);
+                wm.reconnect();
+                ZeusDialogue.bulle(this, "\u2713 Connexion à « " + ssid + " »...");
+            }
+        } catch (Exception e) {
+            ZeusDialogue.bulle(this, "Connexion impossible : vérifie le mot de passe");
+        }
+        liste.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing()) rafraichir("wifiactuel");
+            }
+        }, 6000);
+    }
+
+    @Override
+    protected void onActivityResult(int code, int res, Intent data) {
+        super.onActivityResult(code, res, data);
+        if (code == 7) {
+            ZeusDialogue.bulle(this, res == RESULT_OK ? "\u2713 Réseau enregistré : connexion..." : "Réseau non ajouté");
+            liste.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing()) rafraichir("wifiactuel");
+                }
+            }, 5000);
+        }
+    }
+
+    // ================================================================ Bluetooth Zeus
+
+    private BluetoothAdapter adaptateur() {
+        try {
+            BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+            return bm == null ? null : bm.getAdapter();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void ecouterBluetooth() {
+        recepteurBt = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                try {
+                    String act = i.getAction();
+                    if (BluetoothDevice.ACTION_FOUND.equals(act)) {
+                        BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                        if (d == null) return;
+                        for (BluetoothDevice x : trouves) if (x.getAddress().equals(d.getAddress())) return;
+                        if (d.getName() == null) return;
+                        trouves.add(d);
+                    } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(act)) {
+                        recherche = false;
+                    } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(act)) {
+                        int etat = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1);
+                        if (etat == BluetoothDevice.BOND_BONDED) {
+                            ZeusDialogue.bulle(ReglagesActivity.this, "\u2713 Appareil associé");
+                        }
+                    }
+                    View f = getCurrentFocus();
+                    index = 1000;
+                    remplir(f != null && f.getTag() != null ? f.getTag().toString() : null);
+                } catch (Exception ignore) {
+                }
+            }
+        };
+        IntentFilter f = new IntentFilter();
+        f.addAction(BluetoothDevice.ACTION_FOUND);
+        f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+        f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        registerReceiver(recepteurBt, f);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (recepteurBt != null) {
+            try {
+                unregisterReceiver(recepteurBt);
+            } catch (Exception ignore) {
+            }
+            try {
+                BluetoothAdapter a = adaptateur();
+                if (a != null && droitBluetooth()) a.cancelDiscovery();
+            } catch (Exception ignore) {
+            }
+        }
+        super.onDestroy();
+    }
+
+    private String typeAppareil(BluetoothDevice d) {
+        try {
+            BluetoothClass c = d.getBluetoothClass();
+            if (c == null) return "Appareil";
+            switch (c.getMajorDeviceClass()) {
+                case BluetoothClass.Device.Major.AUDIO_VIDEO:
+                    return "Son (casque, enceinte, barre de son)";
+                case BluetoothClass.Device.Major.PERIPHERAL:
+                    return "Manette, clavier ou télécommande";
+                case BluetoothClass.Device.Major.PHONE:
+                    return "Téléphone";
+                default:
+                    return "Appareil";
+            }
+        } catch (Exception e) {
+            return "Appareil";
+        }
+    }
+
+    private void remplirBluetooth(String focusTag) {
+        final BluetoothAdapter ad = adaptateur();
+        if (ad == null) {
+            liste.addView(section("BLUETOOTH"));
+            TextView t = texte("Cette télé n'a pas de Bluetooth.", 15, Color.WHITE, true);
+            t.setPadding(dp(8), dp(8), 0, 0);
+            liste.addView(t);
+            return;
+        }
+        if (!droitBluetooth()) {
+            liste.addView(section("BLUETOOTH"));
+            liste.addView(ligne("permbt", R.drawable.ic_bluetooth, "Autoriser Zeus à voir les appareils",
+                    "Pour associer casques, manettes et barres de son", "Autoriser", new Runnable() {
+                        @Override
+                        public void run() {
+                            demander("android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT");
+                        }
+                    }));
+            liste.findViewWithTag("permbt").requestFocus();
+            return;
+        }
+        try {
+            if (!ad.isEnabled()) {
+                liste.addView(section("BLUETOOTH"));
+                liste.addView(ligne("btoff", R.drawable.ic_bluetooth, "Le Bluetooth est coupé", "Android va demander de l'allumer",
+                        "Allumer", new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+                                } catch (Exception ignore) {
+                                }
+                            }
+                        }));
+                liste.findViewWithTag("btoff").requestFocus();
+                return;
+            }
+            liste.addView(section("MES APPAREILS"));
+            for (final BluetoothDevice d : ad.getBondedDevices()) {
+                String nom = d.getName() == null ? d.getAddress() : d.getName();
+                liste.addView(ligne("bt:" + d.getAddress(), R.drawable.ic_bluetooth, nom, typeAppareil(d),
+                        "Associé \u2713", new Runnable() {
+                            @Override
+                            public void run() {
+                                ZeusDialogue.bulle(ReglagesActivity.this, "Pour l'oublier : Réglages Bluetooth avancés");
+                            }
+                        }));
+            }
+            liste.addView(section(recherche ? "À PROXIMITÉ (recherche...)" : "À PROXIMITÉ"));
+            liste.addView(ligne("btscan", R.drawable.ic_reset, recherche ? "Recherche en cours..." : "Rechercher des appareils",
+                    "Mets ton casque ou ta manette en mode association", null, new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                trouves.clear();
+                                if (ad.isDiscovering()) ad.cancelDiscovery();
+                                recherche = ad.startDiscovery();
+                                ZeusDialogue.bulle(ReglagesActivity.this, recherche
+                                        ? "Recherche des appareils (12 s)..." : "Recherche impossible");
+                                rafraichir("btscan");
+                            } catch (Exception e) {
+                                ZeusDialogue.bulle(ReglagesActivity.this, "Recherche impossible");
+                            }
+                        }
+                    }));
+            for (final BluetoothDevice d : new ArrayList<>(trouves)) {
+                if (d.getBondState() == BluetoothDevice.BOND_BONDED) continue;
+                liste.addView(ligne("bt:" + d.getAddress(), R.drawable.ic_bluetooth, d.getName(), typeAppareil(d),
+                        d.getBondState() == BluetoothDevice.BOND_BONDING ? "Association..." : "Associer",
+                        new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    ad.cancelDiscovery();
+                                    d.createBond();
+                                    ZeusDialogue.bulle(ReglagesActivity.this, "Association avec " + d.getName() + "...");
+                                } catch (Exception e) {
+                                    ZeusDialogue.bulle(ReglagesActivity.this, "Association impossible");
+                                }
+                            }
+                        }));
+            }
+        } catch (SecurityException e) {
+            ZeusDialogue.bulle(this, "Autorisation Bluetooth manquante");
+        }
+        liste.addView(section("OUTILS"));
+        liste.addView(ligne("btandroid", R.drawable.ic_tout, "Réglages Bluetooth avancés",
+                "Oublier un appareil, télécommande (écran d'Android)", null,
+                vers("Télécommandes et accessoires", new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
+        View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
+        if (cible == null) cible = liste.findViewWithTag("btscan");
+        if (cible != null) cible.requestFocus();
+    }
+
     // ------------------------------------------------------------ bouton Home
 
     private void activerHome() {
+        if (!ZeusAccueilService.actif(this) && droitProtege()) {
+            try {
+                android.content.ContentResolver cr = getContentResolver();
+                String comp = getPackageName() + "/" + ZeusAccueilService.class.getName();
+                String act = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                String nouv = (act == null || act.isEmpty() || act.equals("null")) ? comp : act + ":" + comp;
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, nouv);
+                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+                ZeusDialogue.bulle(this, "\u2713 Bouton Home : Zeus activé");
+                rafraichir("home");
+                return;
+            } catch (Exception ignore) {
+            }
+        }
         if (ZeusAccueilService.accueilParDefaut(this)) {
             ZeusDialogue.bulle(this, "Zeus est déjà ton écran d'accueil \u2713");
             return;
