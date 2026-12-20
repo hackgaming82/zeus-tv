@@ -312,11 +312,19 @@ if ($zeusOk) {
     $droits = @('android.permission.WRITE_SECURE_SETTINGS', 'android.permission.ACCESS_FINE_LOCATION',
         'android.permission.ACCESS_COARSE_LOCATION')
     if ($sdk -ge 31) { $droits += 'android.permission.BLUETOOTH_SCAN'; $droits += 'android.permission.BLUETOOTH_CONNECT' }
-    foreach ($d in $droits) { Sh ("pm grant " + $ZEUS + " " + $d) | Out-Null }
+    $refus = @()
+    foreach ($d in $droits) {
+        $r = Sh ("pm grant " + $ZEUS + " " + $d)
+        if ($r) { $refus += ($d -replace 'android.permission.', '') }
+    }
     Sh ("appops set " + $ZEUS + " WRITE_SETTINGS allow") | Out-Null
+    if ($refus.Count -gt 0) {
+        Alerte ("La tele a refuse : " + ($refus -join ', '))
+        Info '  -> Mets Zeus a jour (derniere version) puis relance Zeus Boost.'
+    }
     Sh ("pm grant " + $ZEUS + " android.permission.GET_ACCOUNTS") | Out-Null
     Noter 'droits' ($droits -join ',')
-    Ok 'Zeus a toutes ses autorisations (reglages, Wi-Fi, Bluetooth)'
+    if ($refus.Count -eq 0) { Ok 'Zeus a toutes ses autorisations (reglages, Wi-Fi, Bluetooth)' }
 
     # Compte Google de la tele -> Zeus (Android le cache aux applis ; l'adresse reste sur la tele)
     $comptes = Sh 'dumpsys account'

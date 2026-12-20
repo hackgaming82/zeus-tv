@@ -114,9 +114,10 @@ public class ReglagesActivity extends Activity {
         parametres = "parametres".equals(getIntent().getStringExtra("mode"));
         mode = getIntent().getStringExtra("mode") == null ? "" : getIntent().getStringExtra("mode");
         if (mode.equals("bluetooth")) ecouterBluetooth();
-        if (mode.equals("wifi")) scanWifi();
         setContentView(construire());
         remplir(etat != null ? etat.getString("focus") : getIntent().getStringExtra("focus"));
+        // La recherche Wi-Fi seulement une fois l'ecran pret (sinon l'ecran se fermait tout de suite)
+        if (mode.equals("wifi")) scanWifi();
         if (!nettoyage && !parametres && mode.isEmpty()) {
             MajZeus.verifierEnFond(prefs, new Runnable() {
                 @Override
@@ -405,11 +406,19 @@ public class ReglagesActivity extends Activity {
             return;
         }
         if (mode.equals("wifi")) {
-            remplirWifi(focusTag);
+            try {
+                remplirWifi(focusTag);
+            } catch (Exception e) {
+                ZeusDialogue.bulle(this, "Wi-Fi indisponible pour l'instant");
+            }
             return;
         }
         if (mode.equals("bluetooth")) {
-            remplirBluetooth(focusTag);
+            try {
+                remplirBluetooth(focusTag);
+            } catch (Exception e) {
+                ZeusDialogue.bulle(this, "Bluetooth indisponible pour l'instant");
+            }
             return;
         }
         if (mode.equals("autorisations")) {

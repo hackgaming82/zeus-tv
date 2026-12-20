@@ -1341,7 +1341,7 @@ public class MainActivity extends Activity {
                 }
             }
             if (banniere != null) {
-                a.rendu = favs.contains(pkg) ? rendre(banniere, 224, 126) : rendre(banniere, 156, 88);
+                a.rendu = favs.contains(pkg) ? rendre(banniere, 200, 112) : rendre(banniere, 156, 88);
                 if (a.rendu == null) a.image = banniere;
                 a.banniere = true;
             } else {
@@ -1378,7 +1378,7 @@ public class MainActivity extends Activity {
         for (String pkg : favoris()) {
             App a = parPkg.get(pkg);
             if (a == null) continue;
-            View t = tuile(a, 224, 126, true);
+            View t = tuile(a, 200, 112, true);
             rangeeFavoris.addView(t);
             apparition(t, i++);
         }
