@@ -218,7 +218,7 @@ public class ReglagesActivity extends Activity {
 
         TextView titre = texte(nettoyage ? "Alléger" : parametres ? "Paramètres" : mode.equals("wifi") ? "Wi-Fi"
                         : mode.equals("bluetooth") ? "Bluetooth" : mode.equals("autorisations") ? "Autorisations"
-                        : mode.equals("applis") ? "Applications"
+                        : mode.equals("applis") ? "Applications" : mode.equals("stockage") ? "Stockage"
                         : "Réglages Zeus",
                 parametres ? 28 : 26, Color.WHITE, true);
         titre.setPadding(0, dp(12), 0, 0);
@@ -436,6 +436,10 @@ public class ReglagesActivity extends Activity {
             remplirApplis(focusTag);
             return;
         }
+        if (mode.equals("stockage")) {
+            remplirStockage(focusTag);
+            return;
+        }
         String prenom = prefs.getString("prenom", "");
 
         liste.addView(section("PREMIERS PAS"));
@@ -495,6 +499,16 @@ public class ReglagesActivity extends Activity {
                     public void run() {
                         prefs.edit().putBoolean("sources", !sources).apply();
                         remplir("sources");
+                    }
+                }));
+        final boolean turbo = prefs.getBoolean("turbo", Theme.ramMo < 2600);
+        liste.addView(ligne("turbo", R.drawable.ic_eclair, "Lancement turbo",
+                "Avant d'ouvrir Netflix, YouTube... Zeus libère la mémoire pour qu'ils démarrent plus vite",
+                turbo ? "Activé" : "Désactivé", new Runnable() {
+                    @Override
+                    public void run() {
+                        prefs.edit().putBoolean("turbo", !turbo).apply();
+                        rafraichir("turbo");
                     }
                 }));
         final Set<String> masquees = new HashSet<>(prefs.getStringSet("masquees", new HashSet<String>()));
@@ -601,12 +615,16 @@ public class ReglagesActivity extends Activity {
 
     /** Ferme les applis installees restees en fond. Renvoie les Mo gagnes. */
     static long liberer(Context c) {
+        return liberer(c, null);
+    }
+
+    static long liberer(Context c, String sauf) {
         try {
             ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
             ActivityManager.MemoryInfo avant = new ActivityManager.MemoryInfo();
             am.getMemoryInfo(avant);
             for (ApplicationInfo ai : c.getPackageManager().getInstalledApplications(0)) {
-                if (ai.packageName.equals(c.getPackageName())) continue;
+                if (ai.packageName.equals(c.getPackageName()) || ai.packageName.equals(sauf)) continue;
                 if ((ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
                 try {
                     am.killBackgroundProcesses(ai.packageName);
@@ -854,7 +872,10 @@ public class ReglagesActivity extends Activity {
                 vers("Affichage et son > Image", new Intent(Settings.ACTION_DISPLAY_SETTINGS))));
         liste.addView(ligne("son", R.drawable.ic_son, "Son",
                 "Mode audio, sortie barre de son / HDMI ARC, volume", null,
-                vers("Affichage et son > Son", new Intent(Settings.ACTION_SOUND_SETTINGS))));
+                vers("Préférences de l'appareil > Son",
+                        new Intent().setClassName("com.android.tv.settings",
+                                "com.android.tv.settings.device.sound.SoundActivity"),
+                        new Intent(Settings.ACTION_SOUND_SETTINGS))));
 
         liste.addView(section("ALLUMAGE ET VEILLE"));
         liste.addView(ligne("demarrage", R.drawable.ic_alim, "Démarrage rapide",
@@ -909,7 +930,7 @@ public class ReglagesActivity extends Activity {
                 }));
         liste.addView(ligne("stockage", R.drawable.ic_stockage, "Stockage",
                 "Voir ce qui prend de la place, clé USB, disque externe", stockageLibre(),
-                vers("Système > Stockage", new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))));
+                ouvrirMode("stockage")));
 
         liste.addView(section("SYSTÈME"));
         liste.addView(ligne("date", R.drawable.ic_horloge, "Date et heure",
@@ -1303,6 +1324,152 @@ public class ReglagesActivity extends Activity {
         }
         View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
         if (cible == null) cible = liste.findViewWithTag("store");
+        if (cible != null) cible.requestFocus();
+    }
+
+    // ================================================================ stockage Zeus
+
+    private static String go(long octets) {
+        return String.format(Locale.FRANCE, octets >= 1e9 ? "%.1f Go" : "%.0f Mo",
+                octets >= 1e9 ? octets / 1e9 : octets / 1e6);
+    }
+
+    private boolean droitTailles() {
+        try {
+            android.app.AppOpsManager ao = (android.app.AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+            return ao.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private View jaugeStockage(String titre, long total, long libre) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(22), dp(16), dp(22), dp(18));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Theme.alpha(acc, 0x40), Theme.alpha(accFonce, 0x22)});
+        g.setCornerRadius(dp(18));
+        g.setStroke(dp(1), Theme.alpha(accClair, 0x55));
+        c.setBackground(g);
+        LinearLayout haut = new LinearLayout(this);
+        haut.setGravity(Gravity.BOTTOM);
+        haut.addView(texte(go(libre), 32, Color.WHITE, true));
+        TextView t = texte("  libres sur " + go(total) + "  \u00B7  " + titre, 14, accClair, true);
+        t.setPadding(0, 0, 0, dp(5));
+        haut.addView(t);
+        c.addView(haut);
+        FrameLayout barre = new FrameLayout(this);
+        GradientDrawable fb = new GradientDrawable();
+        fb.setCornerRadius(dp(5));
+        fb.setColor(0x26FFFFFF);
+        barre.setBackground(fb);
+        LinearLayout rempl = new LinearLayout(this);
+        View plein = new View(this);
+        float part = total > 0 ? (total - libre) / (float) total : 0f;
+        GradientDrawable gp = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{part > 0.85f ? 0xFFF43F5E : Theme.CYAN, part > 0.85f ? 0xFFBE123C : acc});
+        gp.setCornerRadius(dp(5));
+        plein.setBackground(gp);
+        rempl.addView(plein, new LinearLayout.LayoutParams(0, -1, part));
+        rempl.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f - part));
+        barre.addView(rempl, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(-1, dp(10));
+        lb.setMargins(0, dp(10), 0, 0);
+        c.addView(barre, lb);
+        if (part > 0.85f) {
+            TextView a = texte("Presque plein : c'est souvent ce qui ralentit le plus la télé.", 13, 0xFFFDA4AF, true);
+            a.setPadding(0, dp(8), 0, 0);
+            c.addView(a);
+        }
+        LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(-1, -2);
+        lc.setMargins(0, dp(6), 0, dp(6));
+        c.setLayoutParams(lc);
+        return c;
+    }
+
+    private void remplirStockage(String focusTag) {
+        try {
+            StatFs st = new StatFs(Environment.getDataDirectory().getPath());
+            liste.addView(jaugeStockage("mémoire de la télé", st.getTotalBytes(), st.getAvailableBytes()));
+        } catch (Exception ignore) {
+        }
+        // Cles USB / disques
+        if (Build.VERSION.SDK_INT >= 24) {
+            try {
+                android.os.storage.StorageManager sm =
+                        (android.os.storage.StorageManager) getSystemService(Context.STORAGE_SERVICE);
+                for (android.os.storage.StorageVolume v : sm.getStorageVolumes()) {
+                    if (!v.isRemovable() || Build.VERSION.SDK_INT < 30 || v.getDirectory() == null) continue;
+                    StatFs su = new StatFs(v.getDirectory().getPath());
+                    liste.addView(jaugeStockage(v.getDescription(this), su.getTotalBytes(), su.getAvailableBytes()));
+                }
+            } catch (Exception ignore) {
+            }
+        }
+
+        liste.addView(section("CE QUI PREND DE LA PLACE"));
+        final PackageManager pm = getPackageManager();
+        if (Build.VERSION.SDK_INT >= 26 && droitTailles()) {
+            List<Object[]> tailles = new ArrayList<>();
+            try {
+                android.app.usage.StorageStatsManager ssm =
+                        (android.app.usage.StorageStatsManager) getSystemService(Context.STORAGE_STATS_SERVICE);
+                for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
+                    boolean lancable = pm.getLeanbackLaunchIntentForPackage(ai.packageName) != null
+                            || pm.getLaunchIntentForPackage(ai.packageName) != null;
+                    if (!lancable) continue;
+                    try {
+                        android.app.usage.StorageStats ss = ssm.queryStatsForPackage(
+                                android.os.storage.StorageManager.UUID_DEFAULT, ai.packageName,
+                                android.os.Process.myUserHandle());
+                        tailles.add(new Object[]{ai, ss.getAppBytes() + ss.getDataBytes(), ss.getCacheBytes()});
+                    } catch (Exception ignore) {
+                    }
+                }
+            } catch (Exception ignore) {
+            }
+            Collections.sort(tailles, new java.util.Comparator<Object[]>() {
+                @Override
+                public int compare(Object[] x, Object[] y) {
+                    return Long.compare((Long) y[1], (Long) x[1]);
+                }
+            });
+            int n = 0;
+            for (Object[] t : tailles) {
+                if (++n > 15) break;
+                final ApplicationInfo ai = (ApplicationInfo) t[0];
+                Drawable icone;
+                try {
+                    icone = pm.getApplicationIcon(ai);
+                } catch (Exception e) {
+                    icone = getResources().getDrawable(R.drawable.ic_applis, getTheme());
+                }
+                long cache = (Long) t[2];
+                liste.addView(ligneD("taille:" + ai.packageName, icone, String.valueOf(pm.getApplicationLabel(ai)),
+                        cache > 50e6 ? "dont " + go(cache) + " de cache" : "Appli + données",
+                        go((Long) t[1]), new Runnable() {
+                            @Override
+                            public void run() {
+                                ouvrirFiche(ai.packageName);
+                            }
+                        }));
+            }
+        } else {
+            liste.addView(ligne("permtailles", R.drawable.ic_stockage, "Voir la taille de chaque appli",
+                    "Android demande l'accès aux « statistiques d'utilisation » (ou Zeus Boost le donne)",
+                    "Autoriser", vers("Applications > Accès spéciaux > Accès aux données d'utilisation",
+                            new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))));
+        }
+        liste.addView(section("OUTILS"));
+        liste.addView(ligne("applisst", R.drawable.ic_applis, "Désinstaller des applis",
+                "Toutes tes applis, avec Ouvrir / Arrêter / Désinstaller", null, ouvrirMode("applis")));
+        liste.addView(ligne("stockandroid", R.drawable.ic_tout, "Stockage (écran d'Android)",
+                "Formater une clé USB, détails", null,
+                vers("Préférences de l'appareil > Stockage", new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))));
+        View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
+        if (cible == null && liste.getChildCount() > 0) cible = liste.findViewWithTag("applisst");
         if (cible != null) cible.requestFocus();
     }
 

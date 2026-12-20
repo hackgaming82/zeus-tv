@@ -240,6 +240,7 @@ if ($choix -eq '2') {
             'droits' {
                 foreach ($d in ($p[1] -split ',')) { Sh ("pm revoke " + $ZEUS + " " + $d) | Out-Null }
                 Sh ("appops set " + $ZEUS + " WRITE_SETTINGS default") | Out-Null
+                Sh ("appops set " + $ZEUS + " GET_USAGE_STATS default") | Out-Null
                 Ok 'Autorisations de Zeus retirees'
             }
             'veille' {
@@ -318,6 +319,7 @@ if ($zeusOk) {
         if ($r) { $refus += ($d -replace 'android.permission.', '') }
     }
     Sh ("appops set " + $ZEUS + " WRITE_SETTINGS allow") | Out-Null
+    Sh ("appops set " + $ZEUS + " GET_USAGE_STATS allow") | Out-Null
     if ($refus.Count -gt 0) {
         Alerte ("La tele a refuse : " + ($refus -join ', '))
         Info '  -> Mets Zeus a jour (derniere version) puis relance Zeus Boost.'

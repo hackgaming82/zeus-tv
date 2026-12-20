@@ -1429,7 +1429,28 @@ public class MainActivity extends Activity {
         premierAffichage = false;
     }
 
-    private void lancer(App a) {
+    private void lancer(final App a) {
+        boolean appli = !a.pkg.startsWith("zeus.") && !a.pkg.startsWith("source:");
+        if (appli && prefs.getBoolean("turbo", Theme.ramMo < 2600)) {
+            // Lancement turbo : on rend la memoire des applis restees en fond, puis on ouvre
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    ReglagesActivity.liberer(getApplicationContext(), a.pkg);
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            ouvrir(a);
+                        }
+                    });
+                }
+            }).start();
+            return;
+        }
+        ouvrir(a);
+    }
+
+    private void ouvrir(App a) {
         List<Intent> essais = new ArrayList<>();
         if (a.lancement != null) essais.add(a.lancement);
         essais.addAll(a.secours);
