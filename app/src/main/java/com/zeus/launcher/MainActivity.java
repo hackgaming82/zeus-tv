@@ -597,8 +597,21 @@ public class MainActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams pm = new LinearLayout.LayoutParams(-2, -2);
-        pm.setMargins(0, 0, dp(18), 0);
+        pm.setMargins(0, 0, dp(14), 0);
         barre.addView(pastilleMaj, pm);
+
+        barre.addView(boutonRond(R.drawable.ic_compte, new Runnable() {
+            @Override
+            public void run() {
+                ReglagesActivity.ouvrirCompte(MainActivity.this);
+            }
+        }));
+        barre.addView(boutonRond(R.drawable.ic_reglages, new Runnable() {
+            @Override
+            public void run() {
+                ouvrirParametres();
+            }
+        }));
 
         LinearLayout horloge = new LinearLayout(this);
         horloge.setOrientation(LinearLayout.VERTICAL);
@@ -620,6 +633,46 @@ public class MainActivity extends Activity {
         horloge.addView(date);
         barre.addView(horloge);
         return barre;
+    }
+
+    /** Petit bouton rond de la barre du haut (compte, parametres). */
+    private View boutonRond(int icone, final Runnable action) {
+        final FrameLayout f = new FrameLayout(this);
+        final GradientDrawable fond = new GradientDrawable();
+        fond.setShape(GradientDrawable.OVAL);
+        fond.setColor(Theme.CARTE);
+        fond.setStroke(dp(1), Theme.BORD);
+        f.setBackground(fond);
+        f.setPadding(dp(8), dp(8), dp(8), dp(8));
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(icone);
+        f.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        f.setFocusable(true);
+        f.setClickable(true);
+        f.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean focus) {
+                fond.setColor(focus ? acc : Theme.CARTE);
+                fond.setStroke(dp(focus ? 2 : 1), focus ? Color.WHITE : Theme.BORD);
+                v.animate().scaleX(focus ? 1.15f : 1f).scaleY(focus ? 1.15f : 1f)
+                        .setDuration(profil == Theme.ECO ? 0 : 140).start();
+            }
+        });
+        f.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                action.run();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        lp.setMargins(0, 0, dp(12), 0);
+        f.setLayoutParams(lp);
+        return f;
+    }
+
+    private void ouvrirParametres() {
+        startActivity(new Intent(this, ReglagesActivity.class).putExtra("mode", "parametres"));
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
 
     private BoutonZeus bouton(final boolean principal) {
@@ -875,6 +928,8 @@ public class MainActivity extends Activity {
                 if (PKG_ZEUS.equals(a.pkg)) {
                     startActivity(new Intent(MainActivity.this, ReglagesActivity.class));
                     overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+                } else if (PKG_REGLAGES.equals(a.pkg)) {
+                    ouvrirParametres();
                 } else {
                     lancer(a);
                 }
@@ -889,6 +944,82 @@ public class MainActivity extends Activity {
                 }
             });
         }
+        return f;
+    }
+
+    /** Tuile Tele / HDMI : grande icone, nom de l'appareil, etat du branchement. */
+    private View tuileSource(final App a) {
+        final TuileView f = new TuileView(this, acc, accClair, profil != Theme.ECO, dp(14), dp(2.5f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(170), dp(96));
+        lp.setMargins(dp(7), dp(7), dp(7), dp(7));
+        f.setLayoutParams(lp);
+        f.setFocusable(true);
+        f.setClickable(true);
+        f.setTag("s:" + a.pkg);
+        boolean branche = a.tuner || a.etat == 1;
+        final GradientDrawable fond = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{branche ? Theme.alpha(accFonce, 0x66) : 0xFF1A1824, Theme.CARTE});
+        fond.setCornerRadius(dp(14));
+        fond.setStroke(dp(1), Theme.BORD);
+        f.setBackground(fond);
+        f.setClipToOutline(true);
+
+        LinearLayout h = new LinearLayout(this);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.setPadding(dp(14), 0, dp(12), 0);
+        FrameLayout boite = new FrameLayout(this);
+        GradientDrawable fi = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{branche ? acc : 0xFF3F3A52, branche ? accFonce : 0xFF2A2638});
+        fi.setCornerRadius(dp(12));
+        boite.setBackground(fi);
+        boite.setPadding(dp(10), dp(10), dp(10), dp(10));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(a.image);
+        boite.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        h.addView(boite, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        LinearLayout textes = new LinearLayout(this);
+        textes.setOrientation(LinearLayout.VERTICAL);
+        textes.setPadding(dp(12), 0, 0, 0);
+        TextView nom = texte(a.nom, 15, Color.WHITE, true);
+        nom.setSingleLine(true);
+        nom.setEllipsize(TextUtils.TruncateAt.END);
+        textes.addView(nom);
+        LinearLayout etat = new LinearLayout(this);
+        etat.setGravity(Gravity.CENTER_VERTICAL);
+        View point = new View(this);
+        GradientDrawable rond = new GradientDrawable();
+        rond.setShape(GradientDrawable.OVAL);
+        rond.setColor(branche ? Theme.VERT : Theme.GRIS);
+        point.setBackground(rond);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(7), dp(7));
+        pp.setMargins(0, dp(1), dp(6), 0);
+        etat.addView(point, pp);
+        etat.addView(texte(a.tuner ? "Chaînes TV" : branche ? "Branché" : "Rien de branché",
+                12, branche ? accClair : Theme.TEXTE_DOUX, false));
+        textes.addView(etat);
+        h.addView(textes, new LinearLayout.LayoutParams(0, -2, 1f));
+        f.addView(h, new FrameLayout.LayoutParams(-1, -1));
+        if (!branche) f.setAlpha(0.7f);
+
+        final float alphaRepos = f.getAlpha();
+        f.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean focus) {
+                v.animate().scaleX(focus ? 1.08f : 1f).scaleY(focus ? 1.08f : 1f).alpha(focus ? 1f : alphaRepos)
+                        .setDuration(profil == Theme.ECO ? 0 : 160)
+                        .setInterpolator(focus ? new OvershootInterpolator(1.8f) : new DecelerateInterpolator())
+                        .start();
+                fond.setStroke(dp(1), focus ? Color.TRANSPARENT : Theme.BORD);
+                if (profil == Theme.COMPLET) v.setElevation(focus ? dp(14) : 0);
+            }
+        });
+        f.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                lancer(a);
+            }
+        });
         return f;
     }
 
@@ -930,7 +1061,7 @@ public class MainActivity extends Activity {
         });
 
         rangeeSources.removeAllViews();
-        for (App s : sources) rangeeSources.addView(tuile(s, 156, 88, false));
+        for (App s : sources) rangeeSources.addView(tuileSource(s));
         int vis = sources.isEmpty() ? View.GONE : View.VISIBLE;
         titreSources.setVisibility(vis);
         defilSources.setVisibility(vis);
@@ -1139,7 +1270,9 @@ public class MainActivity extends Activity {
         aideFavoris.setVisibility(rangeeFavoris.getChildCount() == 0 ? View.VISIBLE : View.GONE);
 
         grille.removeAllViews();
-        List<App> tout = new ArrayList<>(applis);
+        Set<String> masquees = prefs.getStringSet("masquees", new HashSet<String>());
+        List<App> tout = new ArrayList<>();
+        for (App ap : applis) if (!masquees.contains(ap.pkg)) tout.add(ap);
         tout.add(reglages);
         tout.add(zeus);
         LinearLayout ligne = null;
@@ -1212,7 +1345,10 @@ public class MainActivity extends Activity {
         } else {
             choix.add("Épingler en favori");
         }
-        if (!a.pkg.startsWith("zeus.")) choix.add("Infos de l'appli");
+        if (!a.pkg.startsWith("zeus.")) {
+            choix.add("Masquer de l'accueil");
+            choix.add("Infos de l'appli");
+        }
 
         new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle(a.nom)
@@ -1236,6 +1372,16 @@ public class MainActivity extends Activity {
                         case "Déplacer vers la droite":
                             if (pos >= 0 && pos < favs.size() - 1) Collections.swap(favs, pos, pos + 1);
                             break;
+                        case "Masquer de l'accueil":
+                            Set<String> m = new HashSet<>(prefs.getStringSet("masquees", new HashSet<String>()));
+                            m.add(a.pkg);
+                            prefs.edit().putStringSet("masquees", m).apply();
+                            favs.remove(a.pkg);
+                            enregistrer(favs);
+                            afficher(null);
+                            Toast.makeText(this, a.nom + " masquée (Réglages Zeus pour la retrouver)",
+                                    Toast.LENGTH_LONG).show();
+                            return;
                         default:
                             try {
                                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

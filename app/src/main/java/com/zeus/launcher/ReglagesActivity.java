@@ -13,7 +13,12 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.StatFs;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -29,8 +34,18 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /** Ecran "Réglages Zeus", dans le meme style que l'accueil. */
 public class ReglagesActivity extends Activity {
@@ -42,6 +57,7 @@ public class ReglagesActivity extends Activity {
     private LinearLayout liste;
     private int index;
     private boolean nettoyage;
+    private boolean parametres;
     private boolean dejaAffiche;
 
     /** Applis inutiles connues (services Google TV + applis partenaires preinstallees). */
@@ -75,9 +91,10 @@ public class ReglagesActivity extends Activity {
         accFonce = Theme.fonce(prefs);
         accClair = Theme.clair(prefs);
         nettoyage = "nettoyage".equals(getIntent().getStringExtra("mode"));
+        parametres = "parametres".equals(getIntent().getStringExtra("mode"));
         setContentView(construire());
         remplir(etat != null ? etat.getString("focus") : getIntent().getStringExtra("focus"));
-        if (!nettoyage) {
+        if (!nettoyage && !parametres) {
             MajZeus.verifierEnFond(prefs, new Runnable() {
                 @Override
                 public void run() {
@@ -174,7 +191,8 @@ public class ReglagesActivity extends Activity {
         orbe.setImagesParSeconde(profil == Theme.COMPLET ? 30 : 20);
         gauche.addView(orbe, new LinearLayout.LayoutParams(dp(150), dp(150)));
 
-        TextView titre = texte(nettoyage ? "Alléger" : "Réglages", 28, Color.WHITE, true);
+        TextView titre = texte(nettoyage ? "Alléger" : parametres ? "Paramètres" : "Réglages Zeus",
+                parametres ? 28 : 26, Color.WHITE, true);
         titre.setPadding(0, dp(12), 0, 0);
         gauche.addView(titre);
         TextView sous = texte("Zeus TV " + Theme.VERSION, 14, accClair, true);
@@ -356,6 +374,10 @@ public class ReglagesActivity extends Activity {
             remplirNettoyage(focusTag);
             return;
         }
+        if (parametres) {
+            remplirParametres(focusTag);
+            return;
+        }
         String prenom = prefs.getString("prenom", "");
 
         liste.addView(section("PREMIERS PAS"));
@@ -415,6 +437,16 @@ public class ReglagesActivity extends Activity {
                     public void run() {
                         prefs.edit().putBoolean("sources", !sources).apply();
                         remplir("sources");
+                    }
+                }));
+        final Set<String> masquees = new HashSet<>(prefs.getStringSet("masquees", new HashSet<String>()));
+        liste.addView(ligne("masquees", R.drawable.ic_oeil, "Applis masquées",
+                masquees.isEmpty() ? "Appui long sur une appli de l'accueil > « Masquer »"
+                        : "Choisis celles à faire réapparaître",
+                String.valueOf(masquees.size()), new Runnable() {
+                    @Override
+                    public void run() {
+                        reafficherApplis();
                     }
                 }));
         liste.addView(ligne("favoris", R.drawable.ic_reset, "Favoris par défaut",
@@ -513,6 +545,207 @@ public class ReglagesActivity extends Activity {
         View v = liste.findViewWithTag(tag);
         if (v != null) v.requestFocus();
         recreate();
+    }
+
+    // ------------------------------------------------------------ applis masquees
+
+    private void reafficherApplis() {
+        final List<String> liste2 = new ArrayList<>(prefs.getStringSet("masquees", new HashSet<String>()));
+        if (liste2.isEmpty()) {
+            Toast.makeText(this, "Aucune appli masquée", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Collections.sort(liste2);
+        final String[] noms = new String[liste2.size()];
+        final boolean[] coches = new boolean[liste2.size()];
+        PackageManager pm = getPackageManager();
+        for (int i = 0; i < liste2.size(); i++) {
+            try {
+                noms[i] = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(liste2.get(i), 0)));
+            } catch (Exception e) {
+                noms[i] = liste2.get(i);
+            }
+        }
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Faire réapparaître")
+                .setMultiChoiceItems(noms, coches, (d, i, c) -> coches[i] = c)
+                .setPositiveButton("OK", (d, w) -> {
+                    Set<String> reste = new HashSet<>();
+                    for (int i = 0; i < liste2.size(); i++) if (!coches[i]) reste.add(liste2.get(i));
+                    prefs.edit().putStringSet("masquees", reste).apply();
+                    remplir("masquees");
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    // ------------------------------------------------------------ parametres Zeus
+
+    /** Ouvre la premiere page de reglage qui existe sur cette tele. */
+    static void ouvrirPremier(Activity a, String chemin, Intent... intents) {
+        for (Intent i : intents) {
+            if (i == null) continue;
+            try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                a.startActivity(i);
+                return;
+            } catch (Exception ignore) {
+            }
+        }
+        try {
+            a.startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            if (chemin != null) Toast.makeText(a, "Va dans : " + chemin, Toast.LENGTH_LONG).show();
+        } catch (Exception ignore) {
+        }
+    }
+
+    static void ouvrirCompte(Activity a) {
+        ouvrirPremier(a, "Comptes et connexion",
+                new Intent(Settings.ACTION_SYNC_SETTINGS),
+                new Intent(Settings.ACTION_ADD_ACCOUNT)
+                        .putExtra(Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"}));
+    }
+
+    private Runnable vers(final String chemin, final Intent... intents) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                ouvrirPremier(ReglagesActivity.this, chemin, intents);
+            }
+        };
+    }
+
+    private String reseau() {
+        String type = "Non connecté";
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkInfo ni = cm.getActiveNetworkInfo();
+            if (ni != null && ni.isConnected()) {
+                type = ni.getType() == ConnectivityManager.TYPE_ETHERNET ? "Câble" : "Wi-Fi";
+            }
+        } catch (Exception ignore) {
+        }
+        try {
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (InetAddress ad : Collections.list(ni.getInetAddresses())) {
+                    if (ad instanceof Inet4Address && ad.isSiteLocalAddress()) {
+                        return type + " \u00B7 " + ad.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return type;
+    }
+
+    private String stockageLibre() {
+        try {
+            StatFs st = new StatFs(Environment.getDataDirectory().getPath());
+            double libre = st.getAvailableBytes() / 1e9;
+            double total = st.getTotalBytes() / 1e9;
+            return String.format(Locale.FRANCE, "%.1f Go libres / %.0f", libre, total);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void remplirParametres(String focusTag) {
+        liste.addView(section("COMPTE ET RÉSEAU"));
+        liste.addView(ligne("compte", R.drawable.ic_compte, "Compte Google",
+                "Se connecter, changer de compte, gérer la synchronisation", null, new Runnable() {
+                    @Override
+                    public void run() {
+                        ouvrirCompte(ReglagesActivity.this);
+                    }
+                }));
+        liste.addView(ligne("wifi", R.drawable.ic_wifi, "Wi-Fi et réseau",
+                "Choisir son Wi-Fi, mot de passe, câble Ethernet", reseau(),
+                vers("Réseau et Internet", new Intent(Settings.ACTION_WIFI_SETTINGS),
+                        new Intent(Settings.ACTION_WIRELESS_SETTINGS))));
+        liste.addView(ligne("bluetooth", R.drawable.ic_bluetooth, "Bluetooth et télécommandes",
+                "Associer une télécommande, une manette, un casque ou une barre de son", null,
+                vers("Télécommandes et accessoires", new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
+
+        liste.addView(section("IMAGE ET SON"));
+        liste.addView(ligne("image", R.drawable.ic_image, "Image",
+                "Mode d'image, luminosité, couleurs, format de l'écran", null,
+                vers("Affichage et son > Image", new Intent(Settings.ACTION_DISPLAY_SETTINGS))));
+        liste.addView(ligne("son", R.drawable.ic_son, "Son",
+                "Mode audio, sortie barre de son / HDMI ARC, volume", null,
+                vers("Affichage et son > Son", new Intent(Settings.ACTION_SOUND_SETTINGS))));
+
+        liste.addView(section("ALLUMAGE ET VEILLE"));
+        liste.addView(ligne("demarrage", R.drawable.ic_alim, "Démarrage rapide",
+                "La télé reste en veille légère et s'allume en 2 s au lieu de 30. "
+                        + "Consomme un peu plus en veille.", null,
+                vers("Système > Alimentation et énergie > Démarrage rapide (ou Mode veille)",
+                        new Intent("android.settings.POWER_SETTINGS"),
+                        new Intent("com.android.tv.settings.POWER_AND_ENERGY"))));
+        liste.addView(ligne("veille", R.drawable.ic_lune, "Écran de veille",
+                "Ce qui s'affiche quand la télé ne fait rien, et au bout de combien de temps", null,
+                vers("Système > Écran de veille", new Intent(Settings.ACTION_DREAM_SETTINGS))));
+
+        liste.addView(section("APPLIS ET STOCKAGE"));
+        liste.addView(ligne("zeusalleger", R.drawable.ic_etincelle, "Alléger la télé",
+                "Libérer la mémoire, couper les applis qui tournent pour rien", null, new Runnable() {
+                    @Override
+                    public void run() {
+                        startActivity(new Intent(ReglagesActivity.this, ReglagesActivity.class)
+                                .putExtra("mode", "nettoyage"));
+                    }
+                }));
+        liste.addView(ligne("applis", R.drawable.ic_applis, "Applications",
+                "Désinstaller, forcer l'arrêt, vider le cache, autorisations", null,
+                vers("Applications", new Intent(Settings.ACTION_APPLICATION_SETTINGS))));
+        liste.addView(ligne("stockage", R.drawable.ic_stockage, "Stockage",
+                "Voir ce qui prend de la place, clé USB, disque externe", stockageLibre(),
+                vers("Système > Stockage", new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))));
+
+        liste.addView(section("SYSTÈME"));
+        liste.addView(ligne("date", R.drawable.ic_horloge, "Date et heure",
+                "Fuseau horaire, format 24 h, mise à l'heure automatique",
+                new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date()),
+                vers("Système > Date et heure", new Intent(Settings.ACTION_DATE_SETTINGS))));
+        String langue = Locale.getDefault().getDisplayLanguage();
+        liste.addView(ligne("langue", R.drawable.ic_langue, "Langue et clavier",
+                "Langue de la télé, clavier à l'écran, dictée vocale",
+                langue.isEmpty() ? null : langue.substring(0, 1).toUpperCase() + langue.substring(1),
+                vers("Système > Langue", new Intent(Settings.ACTION_LOCALE_SETTINGS),
+                        new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));
+        liste.addView(ligne("access", R.drawable.ic_accessibilite, "Accessibilité",
+                "Sous-titres, texte agrandi, contraste, lecteur d'écran", null,
+                vers("Système > Accessibilité", new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        liste.addView(ligne("majsys", R.drawable.ic_maj_systeme, "Mise à jour de la télé",
+                "Installer la dernière version du système du fabricant", null,
+                vers("Système > À propos > Mise à jour du système",
+                        new Intent("android.settings.SYSTEM_UPDATE_SETTINGS"),
+                        new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))));
+        liste.addView(ligne("dev", R.drawable.ic_code, "Options pour les développeurs",
+                "Débogage USB (pour Zeus Boost), vitesse des animations", null,
+                vers("Système > Options pour les développeurs",
+                        new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))));
+        liste.addView(ligne("apropos2", R.drawable.ic_info, "À propos de la télé",
+                "Modèle, version d'Android, réinitialisation",
+                Build.MANUFACTURER.toUpperCase(Locale.FRANCE) + " \u00B7 Android " + Build.VERSION.RELEASE,
+                vers("Système > À propos", new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))));
+        liste.addView(ligne("tout", R.drawable.ic_tout, "Tous les paramètres de la télé",
+                "Le menu complet du fabricant, pour tout le reste", null,
+                vers(null, new Intent(Settings.ACTION_SETTINGS))));
+
+        liste.addView(section("ZEUS"));
+        liste.addView(ligne("zeus", R.drawable.ic_maison, "Réglages Zeus",
+                "Prénom, couleur, animations, bouton Home, mises à jour", "Zeus " + Theme.VERSION,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        startActivity(new Intent(ReglagesActivity.this, ReglagesActivity.class));
+                    }
+                }));
+
+        View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
+        if (cible == null) cible = liste.findViewWithTag("compte");
+        if (cible != null) cible.requestFocus();
     }
 
     // ------------------------------------------------------------ bouton Home
