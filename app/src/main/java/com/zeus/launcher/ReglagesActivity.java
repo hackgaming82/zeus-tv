@@ -508,6 +508,21 @@ public class ReglagesActivity extends Activity {
                     }
                 })
                 .setNegativeButton("Plus tard", null)
+                .setNeutralButton(android.os.Build.VERSION.SDK_INT >= 33 && !actif
+                        ? "« Paramètre restreint » ?" : null, (d, w) -> {
+                    // Android 13+ : il faut d'abord autoriser les parametres restreints pour Zeus.
+                    new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                            .setTitle("Débloquer le réglage")
+                            .setMessage("Ta télé bloque ce réglage pour les applis installées par clé USB.\n\n"
+                                    + "1. Dans la fiche qui s'ouvre, cherche « Autoriser les paramètres restreints » "
+                                    + "(parfois dans le menu \u22EE ou tout en bas) et valide\n"
+                                    + "2. Reviens ici et refais « Zeus sur le bouton Home »\n\n"
+                                    + "Si ta télé n'a pas cette option : installe Zeus avec Downloader, "
+                                    + "ou utilise l'optimiseur PC (option U).")
+                            .setPositiveButton("Ouvrir la fiche", (d2, w2) -> ouvrirFiche(getPackageName()))
+                            .setNegativeButton("Fermer", null)
+                            .show();
+                })
                 .show();
     }
 
@@ -516,7 +531,7 @@ public class ReglagesActivity extends Activity {
     private void remplirNettoyage(String focusTag) {
         liste.addView(section("MÉMOIRE"));
         liste.addView(ligne("liberer", R.drawable.ic_puce, "Libérer la mémoire maintenant",
-                "Ferme les applis restées ouvertes en arrière-plan", null, new Runnable() {
+                "Ferme les applis que tu as installées et qui restent ouvertes en fond", null, new Runnable() {
                     @Override
                     public void run() {
                         libererMemoire();
@@ -582,6 +597,8 @@ public class ReglagesActivity extends Activity {
             am.getMemoryInfo(avant);
             for (ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
                 if (ai.packageName.equals(getPackageName())) continue;
+                // Jamais les applis du systeme : HDMI, chaines, son, reseau... doivent rester intacts.
+                if ((ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
                 try {
                     am.killBackgroundProcesses(ai.packageName);
                 } catch (Exception ignore) {

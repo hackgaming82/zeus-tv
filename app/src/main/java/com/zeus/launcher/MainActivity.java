@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
     private boolean premierAffichage = true;
     private boolean aRecharger = false;
     private boolean introEnCours = false;
+    private boolean visible = false;
 
     static class App {
         String pkg;
@@ -208,6 +209,7 @@ public class MainActivity extends Activity {
             recreate();
             return;
         }
+        visible = true;
         animer(true);
         majSalutation();
         majBoutons();
@@ -223,7 +225,11 @@ public class MainActivity extends Activity {
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (isFinishing()) return;
+                // Seulement si l'accueil est toujours a l'ecran (pas par-dessus Netflix).
+                if (isFinishing() || !visible) {
+                    prefs.edit().putBoolean("config_vue", false).apply();
+                    return;
+                }
                 startActivity(new Intent(MainActivity.this, ReglagesActivity.class)
                         .putExtra("focus", "home"));
                 overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
@@ -233,6 +239,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        visible = false;
         animer(false);
         super.onPause();
     }
