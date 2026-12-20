@@ -6,6 +6,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -27,6 +29,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Ecran "Réglages Zeus", dans le meme style que l'accueil. */
 public class ReglagesActivity extends Activity {
 
@@ -36,6 +41,30 @@ public class ReglagesActivity extends Activity {
     private OrbeView orbe;
     private LinearLayout liste;
     private int index;
+    private boolean nettoyage;
+    private boolean dejaAffiche;
+
+    /** Applis inutiles connues (services Google TV + applis partenaires preinstallees). */
+    static final String[][] INUTILES = {
+            {"com.google.android.tvrecommendations", "Recommandations TV (tournent en fond)"},
+            {"com.google.android.leanbacklauncher.recommendations", "Recommandations de l'accueil"},
+            {"com.google.android.backdrop", "Écran de veille Mode Ambiant"},
+            {"com.google.android.apps.tv.dreamx", "Écran de veille Google TV"},
+            {"com.google.android.play.games", "Google Play Jeux"},
+            {"com.google.android.youtube.tvmusic", "YouTube Music"},
+            {"com.google.android.youtube.tvkids", "YouTube Kids"},
+            {"com.google.android.videos", "Google TV Films"},
+            {"com.google.android.feedback", "Google Feedback"},
+            {"com.google.android.tv.bugreportsender", "Rapports de bugs"},
+            {"tv.pluto.android", "Pluto TV"},
+            {"com.rakutentv.androidtv", "Rakuten TV"},
+            {"com.tubitv", "Tubi"},
+            {"com.zattoo.player", "Zattoo"},
+            {"com.spotify.tv.android", "Spotify"},
+            {"com.facebook.katana", "Facebook"},
+            {"com.plexapp.android", "Plex"},
+            {"com.molotov.android.tv", "Molotov"},
+    };
 
     @Override
     protected void onCreate(Bundle etat) {
@@ -45,8 +74,9 @@ public class ReglagesActivity extends Activity {
         acc = Theme.accent(prefs);
         accFonce = Theme.fonce(prefs);
         accClair = Theme.clair(prefs);
+        nettoyage = "nettoyage".equals(getIntent().getStringExtra("mode"));
         setContentView(construire());
-        remplir(etat != null ? etat.getString("focus") : null);
+        remplir(etat != null ? etat.getString("focus") : getIntent().getStringExtra("focus"));
     }
 
     @Override
@@ -60,6 +90,12 @@ public class ReglagesActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (profil != Theme.ECO) orbe.demarrer();
+        if (dejaAffiche) {
+            View f = getCurrentFocus();
+            index = 1000;   // pas d'animation d'entree au rafraichissement
+            remplir(f != null && f.getTag() != null ? f.getTag().toString() : null);
+        }
+        dejaAffiche = true;
     }
 
     @Override
@@ -126,7 +162,7 @@ public class ReglagesActivity extends Activity {
         orbe.setImagesParSeconde(profil == Theme.COMPLET ? 30 : 20);
         gauche.addView(orbe, new LinearLayout.LayoutParams(dp(150), dp(150)));
 
-        TextView titre = texte("Réglages", 28, Color.WHITE, true);
+        TextView titre = texte(nettoyage ? "Alléger" : "Réglages", 28, Color.WHITE, true);
         titre.setPadding(0, dp(12), 0, 0);
         gauche.addView(titre);
         TextView sous = texte("Zeus TV " + Theme.VERSION, 14, accClair, true);
@@ -289,7 +325,7 @@ public class ReglagesActivity extends Activity {
             }
         });
 
-        if (profil != Theme.ECO) {
+        if (profil != Theme.ECO && index < 1000) {
             t.setAlpha(0f);
             t.setTranslationX(dp(30));
             t.animate().alpha(1f).translationX(0).setStartDelay(120 + index * 45L).setDuration(380)
@@ -303,8 +339,32 @@ public class ReglagesActivity extends Activity {
 
     private void remplir(String focusTag) {
         liste.removeAllViews();
-        index = 0;
+        if (index < 1000) index = 0;
+        if (nettoyage) {
+            remplirNettoyage(focusTag);
+            return;
+        }
         String prenom = prefs.getString("prenom", "");
+
+        liste.addView(section("PREMIERS PAS"));
+        final boolean homeOk = ZeusAccueilService.accueilParDefaut(this) || ZeusAccueilService.actif(this);
+        liste.addView(ligne("home", R.drawable.ic_maison, "Zeus sur le bouton Home",
+                homeOk ? "Le bouton Home de ta télécommande ouvre Zeus"
+                        : "Pour que le bouton Home de la télécommande ouvre Zeus",
+                homeOk ? "Activé \u2713" : "À activer", new Runnable() {
+                    @Override
+                    public void run() {
+                        activerHome();
+                    }
+                }));
+        liste.addView(ligne("nettoyage", R.drawable.ic_etincelle, "Alléger la télé",
+                "Coupe les applis qui tournent pour rien et libère la mémoire", null, new Runnable() {
+                    @Override
+                    public void run() {
+                        startActivity(new Intent(ReglagesActivity.this, ReglagesActivity.class)
+                                .putExtra("mode", "nettoyage"));
+                    }
+                }));
 
         liste.addView(section("PERSONNALISATION"));
         liste.addView(ligne("prenom", R.drawable.ic_personne, "Ton prénom",
@@ -407,7 +467,7 @@ public class ReglagesActivity extends Activity {
                 }));
 
         View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
-        if (cible == null) cible = liste.findViewWithTag("prenom");
+        if (cible == null) cible = liste.findViewWithTag(homeOk ? "prenom" : "home");
         if (cible != null) cible.requestFocus();
     }
 
@@ -415,6 +475,127 @@ public class ReglagesActivity extends Activity {
         View v = liste.findViewWithTag(tag);
         if (v != null) v.requestFocus();
         recreate();
+    }
+
+    // ------------------------------------------------------------ bouton Home
+
+    private void activerHome() {
+        if (ZeusAccueilService.accueilParDefaut(this)) {
+            Toast.makeText(this, "Zeus est déjà ton écran d'accueil \u2713", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final boolean actif = ZeusAccueilService.actif(this);
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(actif ? "Bouton Home : activé" : "Activer Zeus sur le bouton Home")
+                .setMessage(actif
+                        ? "C'est déjà en place. Pour le couper : dans la page qui s'ouvre, choisis « Zeus TV : bouton Home » puis désactive-le."
+                        : "Une seule fois, et c'est fini :\n\n"
+                        + "1. Dans la page qui s'ouvre, choisis « Zeus TV : bouton Home »\n"
+                        + "2. Active-le, puis confirme avec OK\n"
+                        + "3. Appuie sur Retour pour revenir ici\n\n"
+                        + "Zeus regarde seulement quelle appli est à l'écran pour reprendre la main "
+                        + "quand l'accueil d'origine s'affiche. Il ne lit rien et n'envoie rien.")
+                .setPositiveButton("Ouvrir", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    } catch (Exception e) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_SETTINGS));
+                            Toast.makeText(this, "Va dans Préférences de l'appareil > Accessibilité",
+                                    Toast.LENGTH_LONG).show();
+                        } catch (Exception ignore) {
+                        }
+                    }
+                })
+                .setNegativeButton("Plus tard", null)
+                .show();
+    }
+
+    // ------------------------------------------------------------ alleger la tele
+
+    private void remplirNettoyage(String focusTag) {
+        liste.addView(section("MÉMOIRE"));
+        liste.addView(ligne("liberer", R.drawable.ic_puce, "Libérer la mémoire maintenant",
+                "Ferme les applis restées ouvertes en arrière-plan", null, new Runnable() {
+                    @Override
+                    public void run() {
+                        libererMemoire();
+                    }
+                }));
+
+        PackageManager pm = getPackageManager();
+        List<String[]> trouvees = new ArrayList<>();
+        for (String[] a : INUTILES) {
+            try {
+                ApplicationInfo ai = pm.getApplicationInfo(a[0], 0);
+                trouvees.add(new String[]{a[0], a[1], ai.enabled ? "1" : "0"});
+            } catch (Exception ignore) {
+                // pas installee sur cette tele
+            }
+        }
+        int actives = 0;
+        for (String[] a : trouvees) if (a[2].equals("1")) actives++;
+
+        liste.addView(section("APPLIS QUI TOURNENT POUR RIEN"));
+        if (trouvees.isEmpty()) {
+            TextView t = texte("Rien à couper sur cette télé \uD83D\uDC4C", 15, Color.WHITE, true);
+            t.setPadding(dp(8), dp(10), 0, 0);
+            liste.addView(t);
+        } else {
+            TextView aide = texte(actives == 0
+                            ? "Tout est déjà allégé \u2713"
+                            : "Pour chacune : clique, puis « Désactiver » (ou « Forcer l'arrêt ») et Retour.",
+                    13, Theme.TEXTE_DOUX, false);
+            aide.setPadding(dp(8), 0, 0, dp(6));
+            liste.addView(aide);
+            for (final String[] a : trouvees) {
+                boolean active = a[2].equals("1");
+                liste.addView(ligne("pkg:" + a[0], active ? R.drawable.ic_puce : R.drawable.ic_etincelle,
+                        a[1], active ? "Active : prend de la mémoire" : "Désactivée",
+                        active ? "Couper" : "\u2713", new Runnable() {
+                            @Override
+                            public void run() {
+                                ouvrirFiche(a[0]);
+                            }
+                        }));
+            }
+        }
+
+        View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
+        if (cible == null) cible = liste.findViewWithTag("liberer");
+        if (cible != null) cible.requestFocus();
+    }
+
+    private void ouvrirFiche(String pkg) {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + pkg)));
+        } catch (Exception e) {
+            Toast.makeText(this, "Impossible d'ouvrir la fiche de cette appli", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void libererMemoire() {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo avant = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(avant);
+            for (ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
+                if (ai.packageName.equals(getPackageName())) continue;
+                try {
+                    am.killBackgroundProcesses(ai.packageName);
+                } catch (Exception ignore) {
+                }
+            }
+            ActivityManager.MemoryInfo apres = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(apres);
+            long gagne = Math.max(0, (apres.availMem - avant.availMem) / (1024 * 1024));
+            Toast.makeText(this, gagne > 20
+                    ? "\u26A1 " + gagne + " Mo libérés"
+                    : "\u26A1 Mémoire déjà propre", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Ta télé ne permet pas cette action", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void demanderPrenom() {

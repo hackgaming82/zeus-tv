@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Zeus TV</string>
+    <string name="acces_nom">Zeus TV : bouton Home</string>
+    <string name="acces_description">Permet au bouton Home de la télécommande d\'ouvrir Zeus TV au lieu de l\'accueil d\'origine. Zeus regarde seulement quelle appli est à l\'écran : il ne lit pas son contenu et n\'envoie rien sur internet.</string>
 </resources>

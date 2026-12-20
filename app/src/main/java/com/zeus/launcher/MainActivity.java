@@ -212,6 +212,23 @@ public class MainActivity extends Activity {
         majSalutation();
         majBoutons();
         afficherSources();
+        premierLancement();
+    }
+
+    /** Au tout premier lancement : on guide la personne vers le reglage du bouton Home. */
+    private void premierLancement() {
+        if (prefs.getBoolean("config_vue", false)) return;
+        prefs.edit().putBoolean("config_vue", true).apply();
+        if (ZeusAccueilService.accueilParDefaut(this) || ZeusAccueilService.actif(this)) return;
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing()) return;
+                startActivity(new Intent(MainActivity.this, ReglagesActivity.class)
+                        .putExtra("focus", "home"));
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+            }
+        }, introEnCours ? 2600 : 400);
     }
 
     @Override

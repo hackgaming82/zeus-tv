@@ -1,36 +1,29 @@
 # ⚡ Zeus TV — guide
 
-Ce dossier contient deux choses :
+## Pour tout le monde : installer Zeus avec la télécommande
 
-- **zeus-launcher/** : le code de l'écran d'accueil Zeus TV (à mettre sur GitHub).
-- **optimiseur_tele_android.py** + **LANCER_WINDOWS.bat** : le programme pour ordinateur qui allège la télé et installe Zeus TV.
+1. **Play Store** de la télé → installe **Downloader** (par AFTVnews).
+2. Ouvre Downloader → tape le **code Zeus** → **Installer**.
+   (La première fois : autorise Downloader à installer des applis.)
+3. Ouvre **Zeus TV** → le guide s'ouvre → **Zeus sur le bouton Home** → **Ouvrir** →
+   choisis **« Zeus TV : bouton Home »** → **Activer** → **OK** → Retour.
+4. Appuie sur **Home** : c'est Zeus ⚡
 
-## 1. Mettre Zeus TV sur GitHub (une seule fois)
+Bonus : Réglages Zeus → **Alléger la télé** → « Libérer la mémoire » et couper les applis inutiles.
 
-1. Crée un compte gratuit sur **github.com**.
-2. **+** (en haut à droite) → **New repository** → nom `zeus-tv` → **Public** → **Create repository**.
-3. Clique sur **uploading an existing file** et glisse **tout le contenu** du dossier `zeus-launcher`, y compris le dossier caché `.github`. Sous Windows, affiche les fichiers cachés si besoin (Explorateur → Affichage → Éléments masqués). Puis **Commit changes**.
-4. Onglet **Actions** : la fabrication démarre toute seule (3 à 5 min). Une coche verte = c'est bon.
+Pour revenir à l'accueil d'origine : Paramètres → Accessibilité → désactive « Zeus TV : bouton Home ».
 
-## 2. Publier une version téléchargeable par tout le monde
+## Pour le créateur : publier une nouvelle version
 
-1. Sur la page du projet, à droite : **Releases** → **Create a new release**.
-2. **Choose a tag** → tape `v1.3` → **Create new tag**. Titre : `Zeus TV 1.3`.
-3. **Publish release**. Quelques minutes plus tard, **Zeus-TV.apk** apparaît dans la release : c'est le lien à partager.
+1. Onglet **Releases** → **Draft a new release** → tag `v1.4` (puis `v1.5`…) → **Publish**.
+2. GitHub fabrique et joint **Zeus-TV.apk** tout seul (2 min).
+3. Lien direct, toujours vers la dernière version :
+   `https://github.com/hackgaming82/zeus-tv/releases/latest/download/Zeus-TV.apk`
+4. Sur **go.aftvnews.com**, colle ce lien → tu obtiens un **code à chiffres** pour Downloader.
+   Ce code reste valable pour toutes les versions suivantes.
 
-S'il y a une croix rouge dans Actions, clique dessus et copie-moi le message d'erreur : je corrige.
+## Mode avancé (optionnel, avec un PC)
 
-## 3. Installer sur une télé
-
-1. Sur la télé : Paramètres → Système → À propos → appuie 7 fois sur **Build** → puis Options pour les développeurs → active **Débogage USB**.
-2. Note l'**adresse IP** de la télé (Paramètres → Réseau).
-3. Sur l'ordinateur (même box) : installe **Python** (python.org, coche « Add Python to PATH ») et **Platform-Tools** (developer.android.com/tools/releases/platform-tools), dossier `platform-tools` à côté du programme.
-4. Mets **Zeus-TV.apk** à côté du programme, double-clique sur **LANCER_WINDOWS.bat**, tape l'IP, valide sur la télé.
-5. Option **2** (optimisation complète), puis **U** (installe Zeus TV), puis **R** (redémarrer).
-
-Pour tout annuler sur une télé : option **A**.
-
-## Personnaliser
-
-- Ton nom dans « À propos » et en bas de l'accueil : `AUTEUR` en haut de `MainActivity.java`.
-- Logo plus net : remplace `app/src/main/res/drawable-nodpi/zeus_logo.png` par ton logo original (PNG carré, fond transparent, 512×512).
+Le dossier `optimiseur` va plus loin que l'appli (applis du fabricant, limite de mémoire,
+recompilation des applis, test de vitesse). Il faut Python et les Platform-Tools :
+voir les instructions au début de `optimiseur_tele_android.py`.

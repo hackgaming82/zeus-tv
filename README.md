@@ -23,6 +23,8 @@ Sur beaucoup de télés Android TV / Google TV, l'écran d'accueil d'origine cha
 - **Télé & HDMI** : accès direct à la TV et à chaque prise HDMI, avec le nom de l'appareil (PS5, box…) et un point vert quand il est branché
 - **4 thèmes** : Violet Zeus, Cyan électrique, Rouge foudre, Or olympien
 - **Réglages Zeus** redessinés : prénom (« Bonsoir Henzo 👋 »), thème, animations, jauge de mémoire de la télé
+- **Bouton Home** : Zeus remplace l'accueil d'origine, sans ordinateur
+- **Alléger la télé** directement dans Zeus : bouton « Libérer la mémoire » et liste des applis qui tournent pour rien
 - **Appui long sur OK** sur une appli : épingler, déplacer, infos
 
 <p align="center"><img src="docs/reglages.png" width="720" alt="Réglages Zeus"></p>
@@ -43,7 +45,7 @@ Dès que tu ouvres Netflix, YouTube ou un HDMI, **toutes les animations s'arrêt
 |---|---|
 | Bibliothèques externes | aucune |
 | Connexion internet | aucune |
-| Service en arrière-plan | aucun |
+| Service en arrière-plan | aucun (seulement un petit relais pour le bouton Home, si tu l'actives) |
 | Images des applis | réduites à la taille des tuiles (~4× moins de RAM) |
 | Android minimum | 5.0 |
 
@@ -53,15 +55,23 @@ Toutes les télés sous **Android TV / Google TV** : TCL, Thomson, Sony, Philips
 
 Pas compatible : Samsung (Tizen), LG (webOS), Hisense VIDAA, Panasonic, Roku (ce ne sont pas des systèmes Android).
 
-## Installer
+## Installer (sans ordinateur, juste la télécommande)
 
-1. Télécharge **Zeus-TV.apk** dans l'onglet **Releases** de cette page.
-2. Avec l'**Optimiseur Télé Android** (fourni à côté), place `Zeus-TV.apk` à côté du programme et choisis l'option **U** : Zeus s'installe et devient l'accueil.
-3. Pour revenir à l'accueil d'origine : option **A** de l'optimiseur.
+1. Sur la télé, ouvre le **Play Store** et installe **Downloader** (par AFTVnews).
+2. Ouvre Downloader et tape le **code Zeus** : **`CODE`** → **Installer**.
+   La première fois, la télé demande d'autoriser Downloader à installer des applis : accepte.
+3. Ouvre **Zeus TV**. Un guide s'affiche : active **« Zeus sur le bouton Home »**, et c'est fini.
+4. Bonus : dans Réglages Zeus → **Alléger la télé**, coupe les applis qui tournent pour rien.
+
+Pour revenir à l'accueil d'origine : Paramètres → Accessibilité → désactive « Zeus TV : bouton Home ».
+
+### Mode avancé (optionnel, avec un PC)
+
+Le dossier [`optimiseur`](optimiseur) contient un programme pour PC qui va plus loin (applis du fabricant, limite de mémoire, recompilation des applis). Voir [GUIDE.md](GUIDE.md).
 
 ## Fabriquer l'APK soi-même
 
-Chaque envoi sur GitHub fabrique l'APK automatiquement (onglet **Actions**). Pour publier une version téléchargeable par tous : crée un tag `v1.3`, `v1.4`… et l'APK apparaît dans **Releases**.
+Chaque envoi sur GitHub fabrique l'APK automatiquement (onglet **Actions**). Pour publier une version téléchargeable par tous : crée un tag `v1.4`, `v1.5`… et l'APK apparaît dans **Releases**.
 
 ## Licence
 
