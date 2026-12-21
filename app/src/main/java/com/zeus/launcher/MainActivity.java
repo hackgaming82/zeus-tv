@@ -130,11 +130,29 @@ public class MainActivity extends Activity {
     }
 
     /** Animation Zeus quand la tele s'allume (demarrage ou sortie de veille). */
+    private View cache;
+
+    private void couvrir() {
+        if (cache != null || racine == null) return;
+        cache = new View(this);
+        cache.setBackgroundColor(Theme.FOND);
+        racine.addView(cache, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void decouvrir() {
+        if (cache != null && racine != null) racine.removeView(cache);
+        cache = null;
+    }
+
     private void lancerIntroDemarrage() {
         rejouerIntro = false;
-        if (introEnCours || racine == null) return;
+        if (introEnCours || racine == null) {
+            decouvrir();
+            return;
+        }
         introEnCours = true;
         introDemarrage();
+        decouvrir();
     }
 
     /**
@@ -196,8 +214,38 @@ public class MainActivity extends Activity {
         logo.setImageResource(R.drawable.zeus_logo);
         centre.addView(logo, new FrameLayout.LayoutParams(dp(160), dp(160), Gravity.CENTER));
         logo.setAlpha(0f);
-        logo.setScaleX(0.5f);
-        logo.setScaleY(0.5f);
+        logo.setScaleX(0.2f);
+        logo.setScaleY(0.2f);
+        logo.setRotation(-200f);
+
+        // Trois petites etincelles qui tournent autour du logo
+        final FrameLayout orbite = new FrameLayout(this);
+        centre.addView(orbite, new FrameLayout.LayoutParams(-1, -1));
+        int[] couleurs = {Theme.CYAN, accClair, Color.WHITE};
+        for (int k = 0; k < 3; k++) {
+            View point = new View(this);
+            GradientDrawable gp = new GradientDrawable();
+            gp.setShape(GradientDrawable.OVAL);
+            gp.setColor(couleurs[k]);
+            point.setBackground(gp);
+            FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(dp(10 - k * 2), dp(10 - k * 2), Gravity.CENTER);
+            double ang = Math.toRadians(k * 120);
+            point.setTranslationX((float) (Math.cos(ang) * dp(118)));
+            point.setTranslationY((float) (Math.sin(ang) * dp(118)));
+            orbite.addView(point, pp);
+        }
+        orbite.setAlpha(0f);
+        final ObjectAnimator tour = ObjectAnimator.ofFloat(orbite, "rotation", 0f, 360f);
+        tour.setDuration(2600);
+        tour.setRepeatCount(ValueAnimator.INFINITE);
+        tour.setInterpolator(new android.view.animation.LinearInterpolator());
+        final ObjectAnimator pulsX = ObjectAnimator.ofFloat(logo, "scaleX", 1f, 1.07f);
+        final ObjectAnimator pulsY = ObjectAnimator.ofFloat(logo, "scaleY", 1f, 1.07f);
+        for (ObjectAnimator o : new ObjectAnimator[]{pulsX, pulsY}) {
+            o.setDuration(650);
+            o.setRepeatCount(ValueAnimator.INFINITE);
+            o.setRepeatMode(ValueAnimator.REVERSE);
+        }
 
         final TextView ligne1 = texte("Démarrage boosté par Zeus", 18, Theme.TEXTE_DOUX, true);
         ligne1.setLetterSpacing(0.08f);
@@ -234,7 +282,10 @@ public class MainActivity extends Activity {
             public void run() {
                 if (fini[0]) return;
                 fini[0] = true;
-                voile.animate().alpha(0f).setDuration(500).withEndAction(new Runnable() {
+                tour.cancel();
+                pulsX.cancel();
+                pulsY.cancel();
+                voile.animate().alpha(0f).setDuration(600).withEndAction(new Runnable() {
                     @Override
                     public void run() {
                         racine.removeView(voile);
@@ -259,16 +310,25 @@ public class MainActivity extends Activity {
         voile.requestFocus();
 
         // 1. le logo et l'anneau arrivent
-        lueur.animate().alpha(1f).setDuration(700).start();
-        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650)
-                .setInterpolator(new DecelerateInterpolator()).start();
-        anneau.animate().alpha(1f).setStartDelay(250).setDuration(400).start();
-        ligne1.animate().alpha(1f).setStartDelay(400).setDuration(400).start();
+        lueur.animate().alpha(1f).setDuration(900).start();
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).rotation(0f).setDuration(1100)
+                .setInterpolator(new OvershootInterpolator(1.2f)).withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (fini[0]) return;
+                        pulsX.start();
+                        pulsY.start();
+                    }
+                }).start();
+        anneau.animate().alpha(1f).setStartDelay(700).setDuration(500).start();
+        orbite.animate().alpha(1f).setStartDelay(700).setDuration(600).start();
+        tour.start();
+        ligne1.animate().alpha(1f).setStartDelay(900).setDuration(500).start();
 
         // 2. l'anneau se remplit
         final ValueAnimator charge = ValueAnimator.ofFloat(0f, 1f);
-        charge.setStartDelay(500);
-        charge.setDuration(1900);
+        charge.setStartDelay(1100);
+        charge.setDuration(2800);
         charge.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         charge.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override
@@ -281,6 +341,9 @@ public class MainActivity extends Activity {
             @Override
             public void onAnimationEnd(Animator a) {
                 if (fini[0]) return;
+                pulsX.cancel();
+                pulsY.cancel();
+                orbite.animate().alpha(0f).scaleX(2f).scaleY(2f).setDuration(500).start();
                 // 3. l'eclair frappe
                 flash.animate().alpha(0.55f).setDuration(70).withEndAction(new Runnable() {
                     @Override
@@ -303,7 +366,7 @@ public class MainActivity extends Activity {
                         .setInterpolator(new DecelerateInterpolator()).start();
                 ligne3.setTranslationY(dp(12));
                 ligne3.animate().alpha(1f).translationY(0).setStartDelay(500).setDuration(450).start();
-                ui.postDelayed(fermer, 2300);
+                ui.postDelayed(fermer, 2800);
             }
         });
         charge.start();
@@ -345,11 +408,19 @@ public class MainActivity extends Activity {
             public void onReceive(Context c, Intent i) {
                 if (profil == Theme.ECO) return;
                 rejouerIntro = true;
+                if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                    // On cache l'accueil des l'extinction : au rallumage, on ne le voit pas avant l'animation
+                    couvrir();
+                    return;
+                }
                 if (visible && hasWindowFocus()) lancerIntroDemarrage();
             }
         };
-        registerReceiver(reveil, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        IntentFilter fe = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        fe.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(reveil, fe);
         setContentView(construireEcran());
+        if (rejouerIntro) couvrir();
         if (introEnCours) intro();
 
         recepteur = new BroadcastReceiver() {

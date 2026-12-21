@@ -524,15 +524,7 @@ public class ReglagesActivity extends Activity {
                         rafraichir("volzeus");
                     }
                 }));
-        final boolean volVertical = "vertical".equals(prefs.getString("volume_style", "barre"));
-        liste.addView(ligne("volstyle", R.drawable.ic_son, "Barre de volume",
-                "Choisis où elle s'affiche", volVertical ? "À droite" : "En bas", new Runnable() {
-                    @Override
-                    public void run() {
-                        prefs.edit().putString("volume_style", volVertical ? "barre" : "vertical").apply();
-                        rafraichir("volstyle");
-                    }
-                }));
+        liste.addView(lignePositionVolume());
         final boolean turbo = prefs.getBoolean("turbo", Theme.ramMo < 2600);
         liste.addView(ligne("turbo", R.drawable.ic_eclair, "Lancement turbo",
                 "Avant d'ouvrir Netflix, YouTube... Zeus libère la mémoire pour qu'ils démarrent plus vite",
@@ -1633,6 +1625,23 @@ public class ReglagesActivity extends Activity {
         if (cible != null) cible.requestFocus();
     }
 
+    private View lignePositionVolume() {
+        final String[] codes = {"barre", "vertical", "gauche"};
+        final String[] noms = {"En bas", "À droite", "À gauche"};
+        String st = prefs.getString("volume_style", "barre");
+        int i = 0;
+        for (int k = 0; k < codes.length; k++) if (codes[k].equals(st)) i = k;
+        final int actuel = i;
+        return ligne("volstyle", R.drawable.ic_son, "Position de la barre de volume",
+                "En bas, à droite ou à gauche de l'écran", noms[actuel], new Runnable() {
+                    @Override
+                    public void run() {
+                        prefs.edit().putString("volume_style", codes[(actuel + 1) % codes.length]).apply();
+                        rafraichir("volstyle");
+                    }
+                });
+    }
+
     private void remplirSon(String focusTag) {
         final android.content.ContentResolver cr = getContentResolver();
         final AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -1672,15 +1681,7 @@ public class ReglagesActivity extends Activity {
                         rafraichir("volzeus");
                     }
                 }));
-        final boolean vertical = "vertical".equals(prefs.getString("volume_style", "barre"));
-        liste.addView(ligne("volstyle", R.drawable.ic_son, "Position de la barre", "En bas de l'écran ou à droite",
-                vertical ? "À droite" : "En bas", new Runnable() {
-                    @Override
-                    public void run() {
-                        prefs.edit().putString("volume_style", vertical ? "barre" : "vertical").apply();
-                        rafraichir("volstyle");
-                    }
-                }));
+        liste.addView(lignePositionVolume());
 
         liste.addView(section("SON"));
         final boolean bips = Settings.System.getInt(cr, Settings.System.SOUND_EFFECTS_ENABLED, 1) == 1;
@@ -1739,8 +1740,28 @@ public class ReglagesActivity extends Activity {
         int h = Math.min(dm.widthPixels, dm.heightPixels);
         String def = h >= 2160 ? "4K Ultra HD" : h >= 1080 ? "Full HD 1080p" : h >= 720 ? "HD 720p" : h + "p";
         float hz = getWindowManager().getDefaultDisplay().getRefreshRate();
-        liste.addView(ligne("resolution", R.drawable.ic_image, "Définition de l'interface",
-                dm.widthPixels + " \u00D7 " + dm.heightPixels + " \u00B7 " + Math.round(hz) + " Hz", def, null));
+        String ecran = dm.widthPixels + " \u00D7 " + dm.heightPixels;
+        if (Build.VERSION.SDK_INT >= 23) {
+            try {
+                android.view.Display.Mode md = getWindowManager().getDefaultDisplay().getMode();
+                ecran = md.getPhysicalWidth() + " \u00D7 " + md.getPhysicalHeight();
+                int hp = Math.min(md.getPhysicalWidth(), md.getPhysicalHeight());
+                def = hp >= 2160 ? "4K Ultra HD" : hp >= 1080 ? "Full HD 1080p" : hp >= 720 ? "HD 720p" : hp + "p";
+            } catch (Exception ignore) {
+            }
+        }
+        liste.addView(ligne("resolution", R.drawable.ic_image, "Écran",
+                ecran + " \u00B7 " + Math.round(hz) + " Hz \u00B7 c'est la définition réelle de la dalle", def,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.message(ReglagesActivity.this, "Définition de l'écran",
+                                "C'est la dalle de la télé elle-même : on ne peut pas la changer, ni avec Zeus, ni "
+                                        + "dans les réglages. Les petites télés de 32 pouces sont souvent en HD 720p. "
+                                        + "Netflix, YouTube et Prime envoient déjà la meilleure image possible pour cet écran.",
+                                new String[]{"Compris"}, null);
+                    }
+                }));
         String hdr = "Non";
         if (Build.VERSION.SDK_INT >= 24) {
             try {
@@ -1829,8 +1850,9 @@ public class ReglagesActivity extends Activity {
                         Settings.System.putString(cr, Settings.System.TIME_12_24, h24 ? "12" : "24");
                     }
                 })));
-        liste.addView(ligne("fuseau", R.drawable.ic_tout, "Changer le fuseau à la main",
-                "Seulement si l'heure est fausse (écran d'Android)", null,
+        liste.addView(section("AVANCÉ"));
+        liste.addView(ligne("fuseau", R.drawable.ic_tout, "Fuseau horaire à la main",
+                "Inutile si « Fuseau automatique » est activé \u00B7 écran d'Android (Zeus n'a pas le droit)", null,
                 vers("Système > Date et heure", new Intent(Settings.ACTION_DATE_SETTINGS))));
         focusSur(focusTag, "autoheure");
     }
@@ -2010,7 +2032,7 @@ public class ReglagesActivity extends Activity {
         int pleins = Math.round(8f * v / m);
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < 8; i++) b.append(i < pleins ? '\u25AE' : '\u25AF');
-        return b + "  " + (100 * v / m) + " %";
+        return b + "  " + (m >= 50 ? String.valueOf(v) : (100 * v / m) + " %");
     }
 
     private int indexProche(int[] t, int v) {

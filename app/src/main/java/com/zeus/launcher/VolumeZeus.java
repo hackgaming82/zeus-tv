@@ -90,16 +90,26 @@ final class VolumeZeus {
         }
         if (barreDeSon()) return false;
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            try {
-                int sens = k == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE
-                        : k == KeyEvent.KEYCODE_VOLUME_DOWN ? AudioManager.ADJUST_LOWER
-                        : AudioManager.ADJUST_TOGGLE_MUTE;
-                if (k == KeyEvent.KEYCODE_VOLUME_MUTE && e.getRepeatCount() > 0) return true;
-                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, sens, 0);
-                montrer();
-            } catch (Exception ex) {
-                return false;
-            }
+            if (k == KeyEvent.KEYCODE_VOLUME_MUTE && e.getRepeatCount() > 0) return true;
+            final int sens = k == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE
+                    : k == KeyEvent.KEYCODE_VOLUME_DOWN ? AudioManager.ADJUST_LOWER
+                    : AudioManager.ADJUST_TOGGLE_MUTE;
+            final int avant = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+            final boolean muetAvant = am.isStreamMute(AudioManager.STREAM_MUSIC);
+            // Certaines teles (TCL...) changent deja le volume elles-memes avant Zeus :
+            // on regarde d'abord, et on ne rajoute un cran que si rien n'a bouge (sinon ca saute 2 crans).
+            ui.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        boolean bouge = am.getStreamVolume(AudioManager.STREAM_MUSIC) != avant
+                                || am.isStreamMute(AudioManager.STREAM_MUSIC) != muetAvant;
+                        if (!bouge) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, sens, 0);
+                    } catch (Exception ignore) {
+                    }
+                    montrer();
+                }
+            }, 60);
         }
         return true;
     }
@@ -110,20 +120,22 @@ final class VolumeZeus {
 
     private void montrer() {
         SharedPreferences p = c.getSharedPreferences("zeus", Context.MODE_PRIVATE);
-        boolean vertical = "vertical".equals(p.getString("volume_style", "barre"));
+        String style = p.getString("volume_style", "barre");
+        boolean vertical = !"barre".equals(style);
         int max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
         int v = am.getStreamVolume(AudioManager.STREAM_MUSIC);
         boolean muet = am.isStreamMute(AudioManager.STREAM_MUSIC) || v == 0;
-        if (vue == null) construire(p, vertical);
+        if (vue == null) construire(p, vertical, "gauche".equals(style));
         jauge.part = muet ? 0f : v / (float) max;
         jauge.invalidate();
-        chiffre.setText(muet ? "Muet" : String.valueOf(Math.round(v * 100f / max)));
+        // Meme chiffre que la tele : l'echelle de la tele si elle va jusqu'a 100, sinon en pourcentage
+        chiffre.setText(muet ? "Muet" : String.valueOf(max >= 50 ? v : Math.round(v * 100f / max)));
         icone.setAlpha(muet ? 0.4f : 1f);
         ui.removeCallbacks(cacher);
         ui.postDelayed(cacher, 2600);
     }
 
-    private void construire(SharedPreferences p, boolean vertical) {
+    private void construire(SharedPreferences p, boolean vertical, boolean gauche) {
         int acc = Theme.accent(p), clair = Theme.clair(p), fonce = Theme.fonce(p);
         LinearLayout carte = new LinearLayout(c);
         carte.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
@@ -172,7 +184,7 @@ final class VolumeZeus {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         if (vertical) {
-            lp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+            lp.gravity = (gauche ? Gravity.START : Gravity.END) | Gravity.CENTER_VERTICAL;
             lp.x = dp(40);
         } else {
             lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
