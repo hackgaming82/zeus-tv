@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.ResolveInfo;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
 import java.util.HashSet;
@@ -90,6 +91,20 @@ public class ZeusAccueilService extends AccessibilityService {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
                             | Intent.FLAG_ACTIVITY_NO_ANIMATION));
         } catch (Exception ignore) {
+        }
+    }
+
+    private VolumeZeus volume;
+
+    /** Touches de volume : grande barre Zeus, un cran par appui. Toutes les autres touches passent. */
+    @Override
+    protected boolean onKeyEvent(KeyEvent e) {
+        try {
+            if (!VolumeZeus.actif(getSharedPreferences("zeus", MODE_PRIVATE))) return false;
+            if (volume == null) volume = new VolumeZeus(this);
+            return volume.touche(e);
+        } catch (Exception ex) {
+            return false;
         }
     }
 

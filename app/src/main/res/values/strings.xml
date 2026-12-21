@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Zeus TV</string>
     <string name="acces_nom">Zeus TV : bouton Home</string>
-    <string name="acces_description">Permet au bouton Home de la télécommande d\'ouvrir Zeus TV au lieu de l\'accueil d\'origine. Zeus regarde seulement quelle appli est à l\'écran : il ne lit pas son contenu et n\'envoie rien sur internet.</string>
+    <string name="acces_description">Permet au bouton Home de la télécommande d\'ouvrir Zeus TV au lieu de l\'accueil d\'origine. Zeus regarde seulement quelle appli est à l\'écran : il ne lit pas son contenu et n\'envoie rien sur internet. Il affiche aussi la grande barre de volume Zeus quand tu changes le son (seules les touches de volume sont concernées).</string>
 </resources>

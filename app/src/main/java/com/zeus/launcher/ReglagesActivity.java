@@ -501,6 +501,25 @@ public class ReglagesActivity extends Activity {
                         remplir("sources");
                     }
                 }));
+        final boolean volZeus = prefs.getBoolean("volume_zeus", true);
+        liste.addView(ligne("volzeus", R.drawable.ic_son, "Volume Zeus",
+                "Grande barre de son lisible de loin, un cran par appui sur la télécommande",
+                volZeus ? "Activé" : "Désactivé", new Runnable() {
+                    @Override
+                    public void run() {
+                        prefs.edit().putBoolean("volume_zeus", !volZeus).apply();
+                        rafraichir("volzeus");
+                    }
+                }));
+        final boolean volVertical = "vertical".equals(prefs.getString("volume_style", "barre"));
+        liste.addView(ligne("volstyle", R.drawable.ic_son, "Barre de volume",
+                "Choisis où elle s'affiche", volVertical ? "À droite" : "En bas", new Runnable() {
+                    @Override
+                    public void run() {
+                        prefs.edit().putString("volume_style", volVertical ? "barre" : "vertical").apply();
+                        rafraichir("volstyle");
+                    }
+                }));
         final boolean turbo = prefs.getBoolean("turbo", Theme.ramMo < 2600);
         liste.addView(ligne("turbo", R.drawable.ic_eclair, "Lancement turbo",
                 "Avant d'ouvrir Netflix, YouTube... Zeus libère la mémoire pour qu'ils démarrent plus vite",
@@ -1817,6 +1836,11 @@ public class ReglagesActivity extends Activity {
                                 connecterWifi(r.SSID, null, false);
                                 return;
                             }
+                            if (Build.VERSION.SDK_INT >= 29 && MajZeus.moduleWifi(ReglagesActivity.this)
+                                    && reseauxModule().contains(r.SSID)) {
+                                reconnecterConnu(r.SSID, wpa3);
+                                return;
+                            }
                             ZeusDialogue.motDePasse(ReglagesActivity.this, "Wi-Fi « " + r.SSID + " »",
                                     new ZeusDialogue.Saisie() {
                                         @Override
@@ -1896,6 +1920,34 @@ public class ReglagesActivity extends Activity {
 
     private String mdpVoulu;
     private boolean wpa3Voulu;
+    private boolean connuVoulu;
+
+    /** Reseaux deja enregistres par le module Wi-Fi Zeus (mot de passe garde par Android). */
+    private Set<String> reseauxModule() {
+        return new HashSet<>(prefs.getStringSet("wifi_module", new HashSet<String>()));
+    }
+
+    private void reconnecterConnu(String ssid, boolean wpa3) {
+        ssidVoulu = ssid;
+        mdpVoulu = null;
+        wpa3Voulu = wpa3;
+        connuVoulu = true;
+        try {
+            startActivityForResult(new Intent("com.zeus.wifi.CONNECTER").setPackage(MajZeus.MODULE_WIFI)
+                    .putExtra("ssid", ssid).putExtra("connu", true), 8);
+        } catch (Exception e) {
+            demanderMdp(ssid, wpa3);
+        }
+    }
+
+    private void demanderMdp(final String ssid, final boolean wpa3) {
+        ZeusDialogue.motDePasse(this, "Wi-Fi « " + ssid + " »", new ZeusDialogue.Saisie() {
+            @Override
+            public void valide(String mdp) {
+                connecterWifi(ssid, mdp, wpa3);
+            }
+        });
+    }
 
     private void connecterWifi(String ssid, String mdp, boolean wpa3) {
         // Module Wi-Fi Zeus present : connexion directe, sans la fenetre grise d'Android
@@ -1903,6 +1955,7 @@ public class ReglagesActivity extends Activity {
             ssidVoulu = ssid;
             mdpVoulu = mdp;
             wpa3Voulu = wpa3;
+            connuVoulu = false;
             try {
                 Intent i = new Intent("com.zeus.wifi.CONNECTER").setPackage(MajZeus.MODULE_WIFI)
                         .putExtra("ssid", ssid).putExtra("mdp", mdp).putExtra("wpa3", wpa3);
@@ -1973,11 +2026,35 @@ public class ReglagesActivity extends Activity {
             return;
         }
         if (code == 8) {
+            String raison = data == null ? null : data.getStringExtra("raison");
             if (res == RESULT_OK) {
+                Set<String> s = reseauxModule();
+                s.add(ssidVoulu);
+                prefs.edit().putStringSet("wifi_module", s).apply();
                 ZeusDialogue.bulle(this, "\u26A1 Connexion à « " + ssidVoulu + " »...");
                 verifierBascule(ssidVoulu);
+            } else if ("inconnu".equals(raison) || connuVoulu) {
+                Set<String> s = reseauxModule();
+                s.remove(ssidVoulu);
+                prefs.edit().putStringSet("wifi_module", s).apply();
+                demanderMdp(ssidVoulu, wpa3Voulu);
+            } else if ("android".equals(raison)) {
+                // Reseau enregistre avant Zeus par les reglages d'Android : Android interdit d'y toucher
+                ZeusDialogue.liste(this, "Wi-Fi « " + ssidVoulu + " »",
+                        "Ce réseau a été enregistré par Android avant Zeus, et Android interdit à Zeus de le modifier. "
+                                + "Oublie-le une seule fois dans la liste d'Android, puis reviens ici : Zeus "
+                                + "le gardera en mémoire et tu n'auras plus jamais l'écran gris ni le mot de passe.",
+                        new String[]{"Ouvrir la liste d'Android pour l'oublier", "Me connecter quand même (écran gris)"},
+                        new ZeusDialogue.Choix() {
+                            @Override
+                            public void choisi(int index) {
+                                if (index == 0) ouvrirPremier(ReglagesActivity.this,
+                                        "Réseau et Internet > " + ssidVoulu + " > Oublier",
+                                        new Intent(Settings.ACTION_WIFI_SETTINGS));
+                                else connecterWifiSysteme(ssidVoulu, mdpVoulu, wpa3Voulu);
+                            }
+                        });
             } else {
-                // Android a refuse la voie directe (reseau deja enregistre par la tele...) : voie classique
                 connecterWifiSysteme(ssidVoulu, mdpVoulu, wpa3Voulu);
             }
             return;
