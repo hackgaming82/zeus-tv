@@ -219,6 +219,9 @@ public class ReglagesActivity extends Activity {
         TextView titre = texte(nettoyage ? "Alléger" : parametres ? "Paramètres" : mode.equals("wifi") ? "Wi-Fi"
                         : mode.equals("bluetooth") ? "Bluetooth" : mode.equals("autorisations") ? "Autorisations"
                         : mode.equals("applis") ? "Applications" : mode.equals("stockage") ? "Stockage"
+                        : mode.equals("son") ? "Son" : mode.equals("image") ? "Image"
+                        : mode.equals("dateheure") ? "Date et heure" : mode.equals("langue") ? "Langue et clavier"
+                        : mode.equals("apropos") ? "À propos"
                         : "Réglages Zeus",
                 parametres ? 28 : 26, Color.WHITE, true);
         titre.setPadding(0, dp(12), 0, 0);
@@ -385,7 +388,7 @@ public class ReglagesActivity extends Activity {
         t.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                action.run();
+                if (action != null) action.run();
             }
         });
 
@@ -438,6 +441,16 @@ public class ReglagesActivity extends Activity {
         }
         if (mode.equals("stockage")) {
             remplirStockage(focusTag);
+            return;
+        }
+        try {
+            if (mode.equals("son")) { remplirSon(focusTag); return; }
+            if (mode.equals("image")) { remplirImage(focusTag); return; }
+            if (mode.equals("dateheure")) { remplirDateHeure(focusTag); return; }
+            if (mode.equals("langue")) { remplirLangue(focusTag); return; }
+            if (mode.equals("apropos")) { remplirAPropos(focusTag); return; }
+        } catch (Exception e) {
+            ZeusDialogue.bulle(this, "Écran indisponible sur cette télé");
             return;
         }
         String prenom = prefs.getString("prenom", "");
@@ -968,13 +981,9 @@ public class ReglagesActivity extends Activity {
         liste.addView(section("IMAGE ET SON"));
         liste.addView(ligne("image", R.drawable.ic_image, "Image",
                 "Mode d'image, luminosité, couleurs, format de l'écran", null,
-                vers("Affichage et son > Image", new Intent(Settings.ACTION_DISPLAY_SETTINGS))));
+                ouvrirMode("image")));
         liste.addView(ligne("son", R.drawable.ic_son, "Son",
-                "Mode audio, sortie barre de son / HDMI ARC, volume", null,
-                vers("Préférences de l'appareil > Son",
-                        new Intent().setClassName("com.android.tv.settings",
-                                "com.android.tv.settings.device.sound.SoundActivity"),
-                        new Intent(Settings.ACTION_SOUND_SETTINGS))));
+                "Volume, barre de volume Zeus, sons des menus, surround", null, ouvrirMode("son")));
 
         liste.addView(section("ALLUMAGE ET VEILLE"));
         liste.addView(ligne("demarrage", R.drawable.ic_alim, "Démarrage rapide",
@@ -1034,14 +1043,12 @@ public class ReglagesActivity extends Activity {
         liste.addView(section("SYSTÈME"));
         liste.addView(ligne("date", R.drawable.ic_horloge, "Date et heure",
                 "Fuseau horaire, format 24 h, mise à l'heure automatique",
-                new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date()),
-                vers("Système > Date et heure", new Intent(Settings.ACTION_DATE_SETTINGS))));
+                new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date()), ouvrirMode("dateheure")));
         String langue = Locale.getDefault().getDisplayLanguage();
         liste.addView(ligne("langue", R.drawable.ic_langue, "Langue et clavier",
                 "Langue de la télé, clavier à l'écran, dictée vocale",
                 langue.isEmpty() ? null : langue.substring(0, 1).toUpperCase() + langue.substring(1),
-                vers("Système > Langue", new Intent(Settings.ACTION_LOCALE_SETTINGS),
-                        new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));
+                ouvrirMode("langue")));
         liste.addView(ligne("access", R.drawable.ic_accessibilite, "Accessibilité",
                 "Sous-titres, texte agrandi, contraste, lecteur d'écran", null,
                 vers("Système > Accessibilité", new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
@@ -1057,9 +1064,9 @@ public class ReglagesActivity extends Activity {
         liste.addView(ligne("apropos2", R.drawable.ic_info, "À propos de la télé",
                 "Modèle, version d'Android, réinitialisation",
                 Build.MANUFACTURER.toUpperCase(Locale.FRANCE) + " \u00B7 Android " + Build.VERSION.RELEASE,
-                vers("Système > À propos", new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))));
-        liste.addView(ligne("tout", R.drawable.ic_tout, "Tous les paramètres de la télé",
-                "Le menu complet du fabricant, pour tout le reste", null,
+                ouvrirMode("apropos")));
+        liste.addView(ligne("tout", R.drawable.ic_tout, "Menu complet d'Android",
+                "Tout le reste, dans l'écran d'origine du fabricant", null,
                 vers(null, new Intent(Settings.ACTION_SETTINGS))));
 
         liste.addView(section("ZEUS"));
@@ -1570,6 +1577,349 @@ public class ReglagesActivity extends Activity {
         View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
         if (cible == null && liste.getChildCount() > 0) cible = liste.findViewWithTag("applisst");
         if (cible != null) cible.requestFocus();
+    }
+
+    // ================================================================ ecrans Zeus : son, image, date, langue, a propos
+
+    private Runnable bascule(final String tag, final String quoi, final boolean protege, final Runnable action) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                if (protege ? !droitProtege() : !droitSysteme()) {
+                    besoinDroit(quoi);
+                    return;
+                }
+                try {
+                    action.run();
+                } catch (Exception e) {
+                    ZeusDialogue.bulle(ReglagesActivity.this, "La télé a refusé ce réglage");
+                }
+                rafraichir(tag);
+            }
+        };
+    }
+
+    private void focusSur(String focusTag, String defaut) {
+        View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
+        if (cible == null) cible = liste.findViewWithTag(defaut);
+        if (cible != null) cible.requestFocus();
+    }
+
+    private void remplirSon(String focusTag) {
+        final android.content.ContentResolver cr = getContentResolver();
+        final AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        liste.addView(section("VOLUME"));
+        View vol = ligne("volume", R.drawable.ic_son, "Volume",
+                "\u25C0 \u25B6 pour régler, OK pour couper le son", barreVolume(am), new Runnable() {
+                    @Override
+                    public void run() {
+                        if (Build.VERSION.SDK_INT >= 23) {
+                            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0);
+                        }
+                        TextView t = valeurs.get("volume");
+                        if (t != null) t.setText(barreVolume(am));
+                    }
+                });
+        vol.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int code, KeyEvent e) {
+                if (code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+                if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                            code == KeyEvent.KEYCODE_DPAD_RIGHT ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, 0);
+                    TextView t = valeurs.get("volume");
+                    if (t != null) t.setText(barreVolume(am));
+                }
+                return true;
+            }
+        });
+        liste.addView(vol);
+        final boolean volZeus = prefs.getBoolean("volume_zeus", true);
+        liste.addView(ligne("volzeus", R.drawable.ic_eclair, "Barre de volume Zeus",
+                "Grande barre lisible de loin, un cran par appui", volZeus ? "Activée" : "Désactivée",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        prefs.edit().putBoolean("volume_zeus", !volZeus).apply();
+                        rafraichir("volzeus");
+                    }
+                }));
+        final boolean vertical = "vertical".equals(prefs.getString("volume_style", "barre"));
+        liste.addView(ligne("volstyle", R.drawable.ic_son, "Position de la barre", "En bas de l'écran ou à droite",
+                vertical ? "À droite" : "En bas", new Runnable() {
+                    @Override
+                    public void run() {
+                        prefs.edit().putString("volume_style", vertical ? "barre" : "vertical").apply();
+                        rafraichir("volstyle");
+                    }
+                }));
+
+        liste.addView(section("SON"));
+        final boolean bips = Settings.System.getInt(cr, Settings.System.SOUND_EFFECTS_ENABLED, 1) == 1;
+        liste.addView(ligne("bips", R.drawable.ic_son, "Sons des menus", "Petit bip quand tu te déplaces dans les menus",
+                bips ? "Activés" : "Coupés", bascule("bips", "les sons des menus", false, new Runnable() {
+                    @Override
+                    public void run() {
+                        Settings.System.putInt(cr, Settings.System.SOUND_EFFECTS_ENABLED, bips ? 0 : 1);
+                    }
+                })));
+        final int surround = Settings.Global.getInt(cr, "encoded_surround_output", 0);
+        final String[] nomsSurround = {"Automatique", "Jamais", "Toujours"};
+        liste.addView(ligne("surround", R.drawable.ic_son, "Son surround (Dolby, DTS)",
+                "Automatique = la télé choisit selon la barre de son / l'ampli",
+                nomsSurround[Math.max(0, Math.min(2, surround))],
+                bascule("surround", "le son surround", true, new Runnable() {
+                    @Override
+                    public void run() {
+                        Settings.Global.putInt(cr, "encoded_surround_output", (Math.min(2, surround) + 1) % 3);
+                    }
+                })));
+        liste.addView(section("AVANCÉ"));
+        liste.addView(ligne("sonandroid", R.drawable.ic_tout, "Son du fabricant",
+                "Mode audio, égaliseur, sortie (écran " + Build.MANUFACTURER + ")", null,
+                vers("Préférences de l'appareil > Son",
+                        new Intent(Settings.ACTION_SOUND_SETTINGS),
+                        new Intent().setClassName("com.android.tv.settings",
+                                "com.android.tv.settings.device.sound.SoundActivity"),
+                        new Intent(Settings.ACTION_SETTINGS))));
+        focusSur(focusTag, "volume");
+    }
+
+    private void remplirImage(String focusTag) {
+        final android.content.ContentResolver cr = getContentResolver();
+        liste.addView(section("ÉCRAN"));
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+        int h = Math.min(dm.widthPixels, dm.heightPixels);
+        String def = h >= 2160 ? "4K Ultra HD" : h >= 1080 ? "Full HD 1080p" : h >= 720 ? "HD 720p" : h + "p";
+        float hz = getWindowManager().getDefaultDisplay().getRefreshRate();
+        liste.addView(ligne("resolution", R.drawable.ic_image, "Définition de l'interface",
+                dm.widthPixels + " \u00D7 " + dm.heightPixels + " \u00B7 " + Math.round(hz) + " Hz", def, null));
+        String hdr = "Non";
+        if (Build.VERSION.SDK_INT >= 24) {
+            try {
+                android.view.Display.HdrCapabilities hc = getWindowManager().getDefaultDisplay().getHdrCapabilities();
+                if (hc != null && hc.getSupportedHdrTypes().length > 0) hdr = "Oui";
+            } catch (Exception ignore) {
+            }
+        }
+        liste.addView(ligne("hdr", R.drawable.ic_image, "HDR", "Images plus lumineuses sur Netflix, Prime, YouTube",
+                hdr, null));
+        float fs = Settings.System.getFloat(cr, Settings.System.FONT_SCALE, 1f);
+        int it = 0;
+        for (int i = 0; i < TEXTES.length; i++) if (Math.abs(TEXTES[i] - fs) < Math.abs(TEXTES[it] - fs)) it = i;
+        final int texteActuel = it;
+        liste.addView(ligne("texte", R.drawable.ic_langue, "Taille du texte", "Le texte de toute la télé",
+                NOMS_TEXTES[texteActuel], bascule("texte", "la taille du texte", false, new Runnable() {
+                    @Override
+                    public void run() {
+                        Settings.System.putFloat(cr, Settings.System.FONT_SCALE,
+                                TEXTES[(texteActuel + 1) % TEXTES.length]);
+                    }
+                })));
+        liste.addView(section("RÉGLAGES DE L'ÉCRAN " + Build.MANUFACTURER.toUpperCase(Locale.FRANCE)));
+        liste.addView(ligne("imageandroid", R.drawable.ic_tout, "Mode d'image, luminosité, couleurs",
+                "Réglages propres à " + Build.MANUFACTURER + " (écran du fabricant)", null,
+                vers("Affichage et son > Image", new Intent(Settings.ACTION_DISPLAY_SETTINGS),
+                        new Intent(Settings.ACTION_SETTINGS))));
+        focusSur(focusTag, "texte");
+    }
+
+    private void remplirDateHeure(String focusTag) {
+        final android.content.ContentResolver cr = getContentResolver();
+        liste.addView(section("MAINTENANT"));
+        liste.addView(ligne("maintenant", R.drawable.ic_horloge,
+                new SimpleDateFormat("EEEE d MMMM yyyy", Locale.FRANCE).format(new Date()),
+                java.util.TimeZone.getDefault().getDisplayName(Locale.FRANCE),
+                new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date()), null));
+        liste.addView(section("RÉGLAGES"));
+        final boolean auto = Settings.Global.getInt(cr, Settings.Global.AUTO_TIME, 1) == 1;
+        liste.addView(ligne("autoheure", R.drawable.ic_horloge, "Heure automatique", "Mise à l'heure par internet",
+                auto ? "Activée" : "Désactivée", bascule("autoheure", "l'heure automatique", true, new Runnable() {
+                    @Override
+                    public void run() {
+                        Settings.Global.putInt(cr, Settings.Global.AUTO_TIME, auto ? 0 : 1);
+                    }
+                })));
+        final boolean autoZone = Settings.Global.getInt(cr, Settings.Global.AUTO_TIME_ZONE, 1) == 1;
+        liste.addView(ligne("autozone", R.drawable.ic_horloge, "Fuseau horaire automatique",
+                "Heure d'été / d'hiver toute seule", autoZone ? "Activé" : "Désactivé",
+                bascule("autozone", "le fuseau automatique", true, new Runnable() {
+                    @Override
+                    public void run() {
+                        Settings.Global.putInt(cr, Settings.Global.AUTO_TIME_ZONE, autoZone ? 0 : 1);
+                    }
+                })));
+        final boolean h24 = android.text.format.DateFormat.is24HourFormat(this);
+        liste.addView(ligne("format", R.drawable.ic_horloge, "Format de l'heure", "21:30 ou 9:30 PM",
+                h24 ? "24 h" : "12 h", bascule("format", "le format de l'heure", false, new Runnable() {
+                    @Override
+                    public void run() {
+                        Settings.System.putString(cr, Settings.System.TIME_12_24, h24 ? "12" : "24");
+                    }
+                })));
+        liste.addView(ligne("fuseau", R.drawable.ic_tout, "Changer le fuseau à la main",
+                "Seulement si l'heure est fausse (écran d'Android)", null,
+                vers("Système > Date et heure", new Intent(Settings.ACTION_DATE_SETTINGS))));
+        focusSur(focusTag, "autoheure");
+    }
+
+    private static final String[][] LANGUES = {{"fr", "FR", "Français"}, {"en", "US", "English"},
+            {"es", "ES", "Español"}, {"de", "DE", "Deutsch"}, {"it", "IT", "Italiano"}, {"pt", "PT", "Português"},
+            {"nl", "NL", "Nederlands"}, {"ar", "", "العربية"}, {"tr", "TR", "Türkçe"}, {"pl", "PL", "Polski"}};
+
+    /** Change la langue de toute la tele (autorisation donnee par Zeus Boost). */
+    private boolean changerLangue(Locale l) {
+        try {
+            Class<?> lp = Class.forName("com.android.internal.app.LocalePicker");
+            if (Build.VERSION.SDK_INT >= 24) {
+                lp.getMethod("updateLocales", android.os.LocaleList.class).invoke(null, new android.os.LocaleList(l));
+            } else {
+                lp.getMethod("updateLocale", Locale.class).invoke(null, l);
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void remplirLangue(String focusTag) {
+        final android.content.ContentResolver cr = getContentResolver();
+        liste.addView(section("LANGUE"));
+        String langue = Locale.getDefault().getDisplayLanguage(Locale.getDefault());
+        liste.addView(ligne("langueactuelle", R.drawable.ic_langue, "Langue de la télé",
+                "Menus, applis et sous-titres par défaut",
+                langue.isEmpty() ? null : langue.substring(0, 1).toUpperCase() + langue.substring(1), new Runnable() {
+                    @Override
+                    public void run() {
+                        String[] noms = new String[LANGUES.length];
+                        for (int i = 0; i < LANGUES.length; i++) noms[i] = LANGUES[i][2];
+                        ZeusDialogue.liste(ReglagesActivity.this, "Langue de la télé", noms, new ZeusDialogue.Choix() {
+                            @Override
+                            public void choisi(int i) {
+                                Locale l = new Locale(LANGUES[i][0], LANGUES[i][1]);
+                                if (!changerLangue(l)) {
+                                    ZeusDialogue.message(ReglagesActivity.this, "Langue",
+                                            "La télé n'a pas laissé Zeus changer la langue. Relance Zeus Boost (choix 1) "
+                                                    + "pour lui donner ce droit, ou passe par l'écran d'Android.",
+                                            new String[]{"Écran d'Android", "Fermer"}, new ZeusDialogue.Choix() {
+                                                @Override
+                                                public void choisi(int b) {
+                                                    if (b == 0) ouvrirPremier(ReglagesActivity.this, "Système > Langue",
+                                                            new Intent(Settings.ACTION_LOCALE_SETTINGS));
+                                                }
+                                            });
+                                }
+                            }
+                        });
+                    }
+                }));
+
+        liste.addView(section("CLAVIER"));
+        final android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        final List<android.view.inputmethod.InputMethodInfo> claviers = new ArrayList<>();
+        try {
+            claviers.addAll(imm.getInputMethodList());
+        } catch (Exception ignore) {
+        }
+        final String actuel = Settings.Secure.getString(cr, Settings.Secure.DEFAULT_INPUT_METHOD);
+        String nomActuel = null;
+        for (android.view.inputmethod.InputMethodInfo i : claviers) {
+            if (i.getId().equals(actuel)) nomActuel = String.valueOf(i.loadLabel(getPackageManager()));
+        }
+        liste.addView(ligne("clavier", R.drawable.ic_langue, "Clavier à l'écran",
+                "Celui qui s'ouvre quand tu tapes du texte", nomActuel, new Runnable() {
+                    @Override
+                    public void run() {
+                        if (claviers.isEmpty()) return;
+                        final String[] noms = new String[claviers.size()];
+                        for (int i = 0; i < noms.length; i++) {
+                            noms[i] = String.valueOf(claviers.get(i).loadLabel(getPackageManager()))
+                                    + (claviers.get(i).getId().equals(actuel) ? "  \u2713" : "");
+                        }
+                        ZeusDialogue.liste(ReglagesActivity.this, "Clavier à l'écran", noms, new ZeusDialogue.Choix() {
+                            @Override
+                            public void choisi(int i) {
+                                if (!droitProtege()) {
+                                    besoinDroit("le clavier");
+                                    return;
+                                }
+                                try {
+                                    String id = claviers.get(i).getId();
+                                    String actives = Settings.Secure.getString(cr, Settings.Secure.ENABLED_INPUT_METHODS);
+                                    if (actives == null) actives = "";
+                                    if (!(":" + actives + ":").contains(":" + id + ":")) {
+                                        Settings.Secure.putString(cr, Settings.Secure.ENABLED_INPUT_METHODS,
+                                                actives.isEmpty() ? id : actives + ":" + id);
+                                    }
+                                    Settings.Secure.putString(cr, Settings.Secure.DEFAULT_INPUT_METHOD, id);
+                                    ZeusDialogue.bulle(ReglagesActivity.this, "\u2713 Clavier changé");
+                                } catch (Exception e) {
+                                    ZeusDialogue.bulle(ReglagesActivity.this, "La télé a refusé ce clavier");
+                                }
+                                rafraichir("clavier");
+                            }
+                        });
+                    }
+                }));
+        liste.addView(section("AVANCÉ"));
+        liste.addView(ligne("langueandroid", R.drawable.ic_tout, "Dictée vocale, autres langues",
+                "Écran d'Android", null, vers("Système > Langue", new Intent(Settings.ACTION_LOCALE_SETTINGS),
+                        new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));
+        focusSur(focusTag, "langueactuelle");
+    }
+
+    private void remplirAPropos(String focusTag) {
+        final android.content.ContentResolver cr = getContentResolver();
+        liste.addView(section("CETTE TÉLÉ"));
+        final String nomTele = Settings.Global.getString(cr, "device_name");
+        liste.addView(ligne("nomtele", R.drawable.ic_tv, "Nom de la télé",
+                "Celui que voient ton téléphone et Chromecast", nomTele == null ? Build.MODEL : nomTele, new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!droitProtege()) {
+                            besoinDroit("le nom de la télé");
+                            return;
+                        }
+                        ZeusDialogue.saisie(ReglagesActivity.this, "Nom de la télé", null,
+                                nomTele == null ? Build.MODEL : nomTele, new ZeusDialogue.Saisie() {
+                                    @Override
+                                    public void valide(String t) {
+                                        if (t == null || t.trim().isEmpty()) return;
+                                        try {
+                                            Settings.Global.putString(cr, "device_name", t.trim());
+                                            Settings.Secure.putString(cr, "bluetooth_name", t.trim());
+                                        } catch (Exception ignore) {
+                                        }
+                                        rafraichir("nomtele");
+                                    }
+                                }, null);
+                    }
+                }));
+        liste.addView(ligne("modele", R.drawable.ic_tv, "Modèle", Build.MANUFACTURER + " " + Build.MODEL,
+                Build.MANUFACTURER.toUpperCase(Locale.FRANCE), null));
+        String patch = Build.VERSION.SDK_INT >= 23 ? Build.VERSION.SECURITY_PATCH : "";
+        liste.addView(ligne("android", R.drawable.ic_maj_systeme, "Android " + Build.VERSION.RELEASE,
+                patch.isEmpty() ? "Système de la télé" : "Correctif de sécurité du " + patch,
+                "API " + Build.VERSION.SDK_INT, null));
+        liste.addView(ligne("memoire", R.drawable.ic_eclair, "Mémoire vive",
+                Theme.ramMo < 1200 ? "Petite mémoire : Zeus est en mode léger pour elle" : "Zeus utilise toutes les animations",
+                String.format(Locale.FRANCE, "%.1f Go", Theme.ramMo / 1024f), null));
+        liste.addView(ligne("stock", R.drawable.ic_stockage, "Stockage libre", "Voir ce qui prend de la place",
+                stockageLibre(), ouvrirMode("stockage")));
+        liste.addView(ligne("reseau", R.drawable.ic_wifi, "Réseau", "Connexion actuelle et adresse", reseau(),
+                ouvrirMode("wifi")));
+        liste.addView(ligne("zeusv", R.drawable.ic_eclair, "Zeus TV", "par " + Theme.AUTEUR, Theme.VERSION, null));
+        liste.addView(section("SYSTÈME"));
+        liste.addView(ligne("majsys2", R.drawable.ic_maj_systeme, "Mise à jour de la télé",
+                "Dernière version du système du fabricant", null,
+                vers("Système > À propos > Mise à jour du système", new Intent("android.settings.SYSTEM_UPDATE_SETTINGS"),
+                        new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))));
+        liste.addView(ligne("reset", R.drawable.ic_tout, "Réinitialiser la télé",
+                "Tout effacer et revenir comme en sortie d'usine (écran d'Android)", null,
+                vers("Système > À propos > Réinitialiser", new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))));
+        focusSur(focusTag, "nomtele");
     }
 
     // ================================================================ reglages rapides

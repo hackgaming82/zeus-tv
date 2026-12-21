@@ -39,6 +39,8 @@
          WRITE_SECURE_SETTINGS est donne par Zeus Boost (ADB), jamais en cachette. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <!-- Changer la langue de la tele depuis Zeus (donnee par Zeus Boost) -->
+    <uses-permission android:name="android.permission.CHANGE_CONFIGURATION" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Bouton "Liberer la memoire" -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />

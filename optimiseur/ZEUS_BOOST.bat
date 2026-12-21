@@ -339,6 +339,7 @@ if ($zeusOk) {
         Info '  -> Mets Zeus a jour (derniere version) puis relance Zeus Boost.'
     }
     Sh ("pm grant " + $ZEUS + " android.permission.GET_ACCOUNTS") | Out-Null
+    Sh ("pm grant " + $ZEUS + " android.permission.CHANGE_CONFIGURATION") | Out-Null
     Noter 'droits' ($droits -join ',')
     if ($refus.Count -eq 0) { Ok 'Zeus a toutes ses autorisations (reglages, Wi-Fi, Bluetooth)' }
 
