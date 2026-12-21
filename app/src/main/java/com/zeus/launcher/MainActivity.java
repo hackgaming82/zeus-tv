@@ -35,6 +35,7 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AccelerateDecelerateInterpolator;
@@ -133,7 +134,179 @@ public class MainActivity extends Activity {
         rejouerIntro = false;
         if (introEnCours || racine == null) return;
         introEnCours = true;
-        intro();
+        introDemarrage();
+    }
+
+    /**
+     * Animation d'allumage (plus longue que l'intro normale) : le logo arrive, un anneau se remplit
+     * "Demarrage booste par Zeus", l'eclair frappe, puis Zeus dit bonjour. Une touche la passe.
+     */
+    private void introDemarrage() {
+        final FrameLayout voile = new FrameLayout(this);
+        voile.setBackgroundColor(Theme.FOND);
+        voile.setClickable(true);
+        voile.setFocusable(true);
+        voile.setFocusableInTouchMode(true);
+        racine.addView(voile, new FrameLayout.LayoutParams(-1, -1));
+
+        final View lueur = new View(this);
+        lueur.setBackground(halo(0.5f, 0.45f, Theme.alpha(acc, 0x88), 300));
+        voile.addView(lueur, new FrameLayout.LayoutParams(-1, -1));
+        lueur.setAlpha(0f);
+
+        FrameLayout centre = new FrameLayout(this);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(250), dp(250), Gravity.CENTER);
+        cp.bottomMargin = dp(70);
+        voile.addView(centre, cp);
+
+        final float[] avance = {0f};
+        final View anneau = new View(this) {
+            final android.graphics.Paint fond = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            final android.graphics.Paint trait = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            final android.graphics.RectF r = new android.graphics.RectF();
+
+            @Override
+            protected void onDraw(Canvas c) {
+                float e = dp(5);
+                r.set(e, e, getWidth() - e, getHeight() - e);
+                fond.setStyle(android.graphics.Paint.Style.STROKE);
+                fond.setStrokeWidth(e);
+                fond.setColor(0x1FFFFFFF);
+                c.drawOval(r, fond);
+                trait.setStyle(android.graphics.Paint.Style.STROKE);
+                trait.setStrokeWidth(e);
+                trait.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                trait.setShader(new android.graphics.SweepGradient(getWidth() / 2f, getHeight() / 2f,
+                        new int[]{Theme.CYAN, acc, accClair, Theme.CYAN}, null));
+                c.drawArc(r, -90, 360 * avance[0], false, trait);
+            }
+        };
+        centre.addView(anneau, new FrameLayout.LayoutParams(-1, -1));
+        anneau.setAlpha(0f);
+
+        final View onde = new View(this);
+        GradientDrawable cercle = new GradientDrawable();
+        cercle.setShape(GradientDrawable.OVAL);
+        cercle.setStroke(dp(3), accClair);
+        onde.setBackground(cercle);
+        centre.addView(onde, new FrameLayout.LayoutParams(dp(170), dp(170), Gravity.CENTER));
+        onde.setAlpha(0f);
+
+        final ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.zeus_logo);
+        centre.addView(logo, new FrameLayout.LayoutParams(dp(160), dp(160), Gravity.CENTER));
+        logo.setAlpha(0f);
+        logo.setScaleX(0.5f);
+        logo.setScaleY(0.5f);
+
+        final TextView ligne1 = texte("Démarrage boosté par Zeus", 18, Theme.TEXTE_DOUX, true);
+        ligne1.setLetterSpacing(0.08f);
+        ligne1.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams l1 = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        l1.topMargin = dp(120);
+        voile.addView(ligne1, l1);
+        ligne1.setAlpha(0f);
+
+        int hh = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String prenom = prefs.getString("prenom", "");
+        String bonjour = (hh >= 6 && hh < 18 ? "Bonjour" : "Bonsoir") + (prenom.isEmpty() ? "" : " " + prenom) + " \uD83D\uDC4B";
+        final TextView ligne2 = texte(bonjour, 38, Color.WHITE, true);
+        ligne2.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams l2 = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        l2.topMargin = dp(110);
+        voile.addView(ligne2, l2);
+        ligne2.setAlpha(0f);
+        final TextView ligne3 = texte("Bienvenue sur ta télé \u26A1", 18, accClair, true);
+        ligne3.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams l3 = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        l3.topMargin = dp(168);
+        voile.addView(ligne3, l3);
+        ligne3.setAlpha(0f);
+
+        final View flash = new View(this);
+        flash.setBackgroundColor(0xFFFFFFFF);
+        flash.setAlpha(0f);
+        voile.addView(flash, new FrameLayout.LayoutParams(-1, -1));
+
+        final boolean[] fini = {false};
+        final Runnable fermer = new Runnable() {
+            @Override
+            public void run() {
+                if (fini[0]) return;
+                fini[0] = true;
+                voile.animate().alpha(0f).setDuration(500).withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        racine.removeView(voile);
+                        introEnCours = false;
+                    }
+                }).start();
+            }
+        };
+        voile.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int code, KeyEvent e) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN) fermer.run();
+                return true;
+            }
+        });
+        voile.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                fermer.run();
+            }
+        });
+        voile.requestFocus();
+
+        // 1. le logo et l'anneau arrivent
+        lueur.animate().alpha(1f).setDuration(700).start();
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650)
+                .setInterpolator(new DecelerateInterpolator()).start();
+        anneau.animate().alpha(1f).setStartDelay(250).setDuration(400).start();
+        ligne1.animate().alpha(1f).setStartDelay(400).setDuration(400).start();
+
+        // 2. l'anneau se remplit
+        final ValueAnimator charge = ValueAnimator.ofFloat(0f, 1f);
+        charge.setStartDelay(500);
+        charge.setDuration(1900);
+        charge.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        charge.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) {
+                avance[0] = (float) a.getAnimatedValue();
+                anneau.invalidate();
+            }
+        });
+        charge.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator a) {
+                if (fini[0]) return;
+                // 3. l'eclair frappe
+                flash.animate().alpha(0.55f).setDuration(70).withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        flash.animate().alpha(0f).setDuration(320).start();
+                    }
+                }).start();
+                onde.setAlpha(1f);
+                onde.animate().scaleX(5f).scaleY(5f).alpha(0f).setDuration(800)
+                        .setInterpolator(new DecelerateInterpolator()).start();
+                anneau.animate().alpha(0f).scaleX(1.3f).scaleY(1.3f).setDuration(400).start();
+                logo.setScaleX(1.25f);
+                logo.setScaleY(1.25f);
+                logo.animate().scaleX(1f).scaleY(1f).setDuration(380)
+                        .setInterpolator(new OvershootInterpolator(3f)).start();
+                ligne1.animate().alpha(0f).setDuration(200).start();
+                // 4. Zeus dit bonjour
+                ligne2.setTranslationY(dp(16));
+                ligne2.animate().alpha(1f).translationY(0).setStartDelay(250).setDuration(450)
+                        .setInterpolator(new DecelerateInterpolator()).start();
+                ligne3.setTranslationY(dp(12));
+                ligne3.animate().alpha(1f).translationY(0).setStartDelay(500).setDuration(450).start();
+                ui.postDelayed(fermer, 2300);
+            }
+        });
+        charge.start();
     }
 
     @Override
