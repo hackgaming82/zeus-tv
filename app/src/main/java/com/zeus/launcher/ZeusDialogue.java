@@ -176,7 +176,7 @@ final class ZeusDialogue {
         final ZeusDialogue z = new ZeusDialogue(a, titre, message, 560);
         LinearLayout l = new LinearLayout(a);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(0, z.dp(14), 0, 0);
+        l.setPadding(z.dp(14), z.dp(14), z.dp(14), z.dp(4));
         l.setClipChildren(false);
         for (int i = 0; i < elements.length; i++) {
             final int index = i;
@@ -200,6 +200,126 @@ final class ZeusDialogue {
         z.carte.addView(s, new LinearLayout.LayoutParams(-1, -2));
         z.dialog.show();
         if (l.getChildCount() > 0) l.getChildAt(0).requestFocus();
+    }
+
+    /** Carte "Compte Google" : avatar, nom, adresse, etat, puis les actions avec icones. */
+    static void compte(Activity a, String nom, String email, int[] icones, String[] titres, String[] sous,
+                       final Choix choix) {
+        final ZeusDialogue z = new ZeusDialogue(a, "Compte Google", null, 620);
+
+        LinearLayout profil = new LinearLayout(a);
+        profil.setGravity(Gravity.CENTER_VERTICAL);
+        profil.setPadding(z.dp(18), z.dp(16), z.dp(18), z.dp(16));
+        GradientDrawable fp = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Theme.alpha(z.acc, 0x3A), Theme.alpha(z.accFonce, 0x1A)});
+        fp.setCornerRadius(z.dp(18));
+        fp.setStroke(z.dp(1), Theme.alpha(z.accClair, 0x40));
+        profil.setBackground(fp);
+
+        // Avatar : couleur propre a chaque adresse, comme les initiales Google
+        int[][] teintes = {{0xFF4F46E5, 0xFF7C3AED}, {0xFF0891B2, 0xFF2563EB}, {0xFFDB2777, 0xFF9333EA},
+                {0xFF059669, 0xFF0891B2}, {0xFFEA580C, 0xFFDB2777}, {0xFF7C3AED, 0xFFC026D3}};
+        int[] t = teintes[Math.abs(email.hashCode()) % teintes.length];
+        FrameLayout avatar = new FrameLayout(a);
+        GradientDrawable rond = new GradientDrawable(GradientDrawable.Orientation.TL_BR, t);
+        rond.setShape(GradientDrawable.OVAL);
+        rond.setStroke(z.dp(3), 0x33FFFFFF);
+        avatar.setBackground(rond);
+        avatar.setElevation(z.dp(8));
+        TextView ini = z.texte(nom.isEmpty() ? "?" : nom.substring(0, 1).toUpperCase(), 32, Color.WHITE, true);
+        ini.setGravity(Gravity.CENTER);
+        avatar.addView(ini, new FrameLayout.LayoutParams(-1, -1));
+        profil.addView(avatar, new LinearLayout.LayoutParams(z.dp(76), z.dp(76)));
+
+        LinearLayout infos = new LinearLayout(a);
+        infos.setOrientation(LinearLayout.VERTICAL);
+        infos.setPadding(z.dp(18), 0, 0, 0);
+        infos.addView(z.texte(nom, 22, Color.WHITE, true));
+        TextView mail = z.texte(email, 14, 0xFFB9B2CF, false);
+        mail.setPadding(0, z.dp(2), 0, z.dp(8));
+        infos.addView(mail);
+        TextView etat = z.texte("\u25CF  Connecté \u00B7 Play Store, YouTube, Assistant", 12, 0xFF6EE7B7, true);
+        GradientDrawable fe = new GradientDrawable();
+        fe.setCornerRadius(z.dp(12));
+        fe.setColor(0x2210B981);
+        fe.setStroke(z.dp(1), 0x4410B981);
+        etat.setBackground(fe);
+        etat.setPadding(z.dp(10), z.dp(4), z.dp(10), z.dp(4));
+        infos.addView(etat, new LinearLayout.LayoutParams(-2, -2));
+        profil.addView(infos, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams lpp = new LinearLayout.LayoutParams(-1, -2);
+        lpp.setMargins(0, z.dp(16), 0, z.dp(6));
+        z.carte.addView(profil, lpp);
+
+        LinearLayout l = new LinearLayout(a);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(z.dp(14), z.dp(6), z.dp(14), z.dp(4));
+        l.setClipChildren(false);
+        l.setClipToPadding(false);
+        for (int i = 0; i < titres.length; i++) {
+            final int index = i;
+            View e = z.ligneIcone(icones[i], titres[i], sous[i]);
+            e.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    z.dialog.dismiss();
+                    choix.choisi(index);
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, z.dp(5), 0, z.dp(5));
+            l.addView(e, lp);
+        }
+        z.carte.addView(l, new LinearLayout.LayoutParams(-1, -2));
+        z.dialog.show();
+        if (l.getChildCount() > 0) l.getChildAt(0).requestFocus();
+    }
+
+    /** Ligne focusable : icone dans une pastille + titre + sous-titre. */
+    private View ligneIcone(int icone, String titre, String sous) {
+        final LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), dp(11), dp(18), dp(11));
+        r.setFocusable(true);
+        r.setClickable(true);
+        final int[] repos = {0xFF1B1728, 0xFF16131F};
+        final int[] focus = {Theme.alpha(acc, 0xCC), accFonce};
+        final GradientDrawable fond = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, repos);
+        fond.setCornerRadius(dp(14));
+        fond.setStroke(dp(1), 0x1FFFFFFF);
+        r.setBackground(fond);
+        FrameLayout pastille = new FrameLayout(a);
+        GradientDrawable fp = new GradientDrawable();
+        fp.setShape(GradientDrawable.OVAL);
+        fp.setColor(Theme.alpha(acc, 0x33));
+        pastille.setBackground(fp);
+        pastille.setPadding(dp(9), dp(9), dp(9), dp(9));
+        ImageView iv = new ImageView(a);
+        iv.setImageResource(icone);
+        pastille.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        r.addView(pastille, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout tx = new LinearLayout(a);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(dp(14), 0, 0, 0);
+        tx.addView(texte(titre, 16, Color.WHITE, true));
+        final TextView st = texte(sous, 12, 0xFF9C95B5, false);
+        tx.addView(st);
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+        final TextView fleche = texte("\u203A", 22, 0x66FFFFFF, true);
+        r.addView(fleche);
+        r.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean f) {
+                fond.setColors(f ? focus : repos);
+                fond.setStroke(dp(f ? 2 : 1), f ? accClair : 0x1FFFFFFF);
+                st.setTextColor(f ? 0xFFEDE9FE : 0xFF9C95B5);
+                fleche.setTextColor(f ? Color.WHITE : 0x66FFFFFF);
+                v.animate().scaleX(f ? 1.03f : 1f).scaleY(f ? 1.03f : 1f).setDuration(110)
+                        .setInterpolator(new OvershootInterpolator(2f)).start();
+                v.setElevation(f ? dp(10) : 0);
+            }
+        });
+        return r;
     }
 
     /** Liste a cocher. */

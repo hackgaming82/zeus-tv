@@ -770,8 +770,46 @@ public class ReglagesActivity extends Activity {
         return true;
     }
 
+    /** Nom a afficher : le prenom donne a Zeus, sinon le debut de l'adresse. */
+    static String nomCompte(Context c, String email) {
+        String p = c.getSharedPreferences("zeus", Context.MODE_PRIVATE).getString("prenom", "");
+        if (p != null && !p.trim().isEmpty()) return p.trim();
+        String n = email.contains("@") ? email.substring(0, email.indexOf('@')) : email;
+        n = n.replaceAll("[0-9._-]+$", "").replaceAll("[._-]+", " ").trim();
+        if (n.isEmpty()) return email;
+        return n.substring(0, 1).toUpperCase() + n.substring(1);
+    }
+
     static void ouvrirCompte(final Activity a) {
         final String email = compteGoogle(a);
+        if (!email.isEmpty()) {
+            ZeusDialogue.compte(a, nomCompte(a, email), email,
+                    new int[]{R.drawable.ic_compte, R.drawable.ic_magasin, R.drawable.ic_tout, R.drawable.ic_applis},
+                    new String[]{"Gérer mon compte", "Play Store", "Ajouter un autre compte",
+                            "Changer le compte affiché"},
+                    new String[]{"Synchronisation, déconnexion", "Applis et mises à jour de ce compte",
+                            "Pour un autre membre de la famille", "Si plusieurs comptes sont sur la télé"},
+                    new ZeusDialogue.Choix() {
+                        @Override
+                        public void choisi(int index) {
+                            if (index == 0) {
+                                ouvrirPremier(a, "Comptes et connexion",
+                                        new Intent().setClassName("com.android.tv.settings",
+                                                "com.android.tv.settings.accounts.AccountsActivity"),
+                                        new Intent(Settings.ACTION_SYNC_SETTINGS));
+                            } else if (index == 1) {
+                                ouvrirPlayStore(a);
+                            } else if (index == 2) {
+                                ouvrirPremier(a, "Comptes et connexion > Ajouter un compte",
+                                        new Intent(Settings.ACTION_ADD_ACCOUNT)
+                                                .putExtra(Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"}));
+                            } else {
+                                choisirCompte(a);
+                            }
+                        }
+                    });
+            return;
+        }
         if (email.isEmpty()) {
             ZeusDialogue.liste(a, "Compte Google",
                     "Zeus ne voit pas encore ton compte. Choisis-le dans la liste d'Android, il s'en souviendra.",
