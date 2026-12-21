@@ -1599,6 +1599,34 @@ public class ReglagesActivity extends Activity {
         };
     }
 
+    /** Page precise des reglages du fabricant (ex : l'ecran Image de TCL), trouvee par mots-cles. */
+    private Intent pageFabricant(String... mots) {
+        String[] paquets = {"com.tcl.settings", "com.tcl.dashboard", "com.android.tv.settings"};
+        for (String paquet : paquets) {
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(paquet,
+                        PackageManager.GET_ACTIVITIES);
+                if (pi.activities == null) continue;
+                for (String mot : mots) {
+                    for (android.content.pm.ActivityInfo ai : pi.activities) {
+                        if (!ai.exported || !ai.enabled) continue;
+                        String nom = ai.name.toLowerCase(Locale.ROOT);
+                        if (nom.contains(mot)) return new Intent().setClassName(paquet, ai.name);
+                    }
+                }
+            } catch (Exception ignore) {
+            }
+        }
+        return null;
+    }
+
+    private Intent[] avecFabricant(Intent page, Intent... suite) {
+        List<Intent> l = new ArrayList<>();
+        if (page != null) l.add(page);
+        l.addAll(java.util.Arrays.asList(suite));
+        return l.toArray(new Intent[0]);
+    }
+
     private void focusSur(String focusTag, String defaut) {
         View cible = focusTag != null ? liste.findViewWithTag(focusTag) : null;
         if (cible == null) cible = liste.findViewWithTag(defaut);
@@ -1674,14 +1702,32 @@ public class ReglagesActivity extends Activity {
                         Settings.Global.putInt(cr, "encoded_surround_output", (Math.min(2, surround) + 1) % 3);
                     }
                 })));
+        final boolean nfx = Settings.Global.getInt(cr, "nrdp_external_surround_sound_enabled", 0) == 1;
+        liste.addView(ligne("nfxsurround", R.drawable.ic_son, "Son surround Netflix",
+                "Netflix envoie le son 5.1 à la barre de son / l'ampli", nfx ? "Activé" : "Désactivé",
+                bascule("nfxsurround", "le son surround Netflix", true, new Runnable() {
+                    @Override
+                    public void run() {
+                        Settings.Global.putInt(cr, "nrdp_external_surround_sound_enabled", nfx ? 0 : 1);
+                    }
+                })));
+        final boolean cec = Settings.Global.getInt(cr, "hdmi_control_enabled", 0) == 1;
+        liste.addView(ligne("cec", R.drawable.ic_hdmi, "HDMI-CEC",
+                "La télécommande pilote la box, la barre de son, la console (allumage ensemble)",
+                cec ? "Activé" : "Désactivé", bascule("cec", "le HDMI-CEC", true, new Runnable() {
+                    @Override
+                    public void run() {
+                        Settings.Global.putInt(cr, "hdmi_control_enabled", cec ? 0 : 1);
+                    }
+                })));
         liste.addView(section("AVANCÉ"));
-        liste.addView(ligne("sonandroid", R.drawable.ic_tout, "Son du fabricant",
-                "Mode audio, égaliseur, sortie (écran " + Build.MANUFACTURER + ")", null,
-                vers("Préférences de l'appareil > Son",
+        liste.addView(ligne("sonandroid", R.drawable.ic_tout, "Mode audio, égaliseur, Dolby",
+                "Directement la page Son de " + Build.MANUFACTURER, null,
+                vers("Son", avecFabricant(pageFabricant("sound", "audio"),
                         new Intent(Settings.ACTION_SOUND_SETTINGS),
                         new Intent().setClassName("com.android.tv.settings",
                                 "com.android.tv.settings.device.sound.SoundActivity"),
-                        new Intent(Settings.ACTION_SETTINGS))));
+                        new Intent(Settings.ACTION_SETTINGS)))));
         focusSur(focusTag, "volume");
     }
 
@@ -1717,11 +1763,36 @@ public class ReglagesActivity extends Activity {
                                 TEXTES[(texteActuel + 1) % TEXTES.length]);
                     }
                 })));
+        final int lum = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128);
+        View vl = ligne("luminosite", R.drawable.ic_image, "Luminosité",
+                "\u25C0 \u25B6 pour régler (rétroéclairage de l'écran)", Math.round(lum * 100f / 255) + " %", null);
+        vl.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int code, KeyEvent e) {
+                if (code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+                if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
+                if (!droitSysteme()) {
+                    besoinDroit("la luminosité");
+                    return true;
+                }
+                try {
+                    int l = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128);
+                    l = Math.max(5, Math.min(255, l + (code == KeyEvent.KEYCODE_DPAD_RIGHT ? 13 : -13)));
+                    Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
+                    Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, l);
+                    TextView t = valeurs.get("luminosite");
+                    if (t != null) t.setText(Math.round(l * 100f / 255) + " %");
+                } catch (Exception ignore) {
+                }
+                return true;
+            }
+        });
+        liste.addView(vl);
         liste.addView(section("RÉGLAGES DE L'ÉCRAN " + Build.MANUFACTURER.toUpperCase(Locale.FRANCE)));
-        liste.addView(ligne("imageandroid", R.drawable.ic_tout, "Mode d'image, luminosité, couleurs",
-                "Réglages propres à " + Build.MANUFACTURER + " (écran du fabricant)", null,
-                vers("Affichage et son > Image", new Intent(Settings.ACTION_DISPLAY_SETTINGS),
-                        new Intent(Settings.ACTION_SETTINGS))));
+        liste.addView(ligne("imageandroid", R.drawable.ic_tout, "Mode d'image, couleurs, contraste",
+                "Directement la page Image de " + Build.MANUFACTURER, null,
+                vers("Image", avecFabricant(pageFabricant("picture", "image", "display"),
+                        new Intent(Settings.ACTION_DISPLAY_SETTINGS), new Intent(Settings.ACTION_SETTINGS)))));
         focusSur(focusTag, "texte");
     }
 
