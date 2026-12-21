@@ -142,10 +142,11 @@ final class VolumeZeus {
         carte.setGravity(Gravity.CENTER);
         carte.setPadding(dp(22), dp(18), dp(26), dp(18));
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xF01E1830, 0xF0110F1A});
+                new int[]{0xFF1C1631, 0xFF0B0912});
         g.setCornerRadius(dp(26));
         g.setStroke(dp(2), Theme.alpha(acc, 0xAA));
         carte.setBackground(g);
+        carte.setElevation(dp(18));
 
         icone = new ImageView(c);
         icone.setImageResource(R.drawable.ic_son);
@@ -156,25 +157,38 @@ final class VolumeZeus {
         rond.setPadding(dp(11), dp(11), dp(11), dp(11));
         rond.addView(icone, new FrameLayout.LayoutParams(-1, -1));
 
-        jauge = new Jauge(c, vertical, clair, acc, dp(14));
+        jauge = new Jauge(c, vertical, Theme.CYAN, acc, dp(11));
         chiffre = new TextView(c);
         chiffre.setTextColor(Color.WHITE);
         chiffre.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
         chiffre.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         chiffre.setGravity(Gravity.CENTER);
 
+        TextView etiquette = new TextView(c);
+        etiquette.setText("VOLUME");
+        etiquette.setTextColor(clair);
+        etiquette.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        etiquette.setLetterSpacing(0.25f);
+        etiquette.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        etiquette.setGravity(Gravity.CENTER);
         if (vertical) {
+            carte.addView(etiquette, new LinearLayout.LayoutParams(-2, -2));
             carte.addView(chiffre, new LinearLayout.LayoutParams(dp(90), -2));
-            LinearLayout.LayoutParams lj = new LinearLayout.LayoutParams(dp(30), dp(300));
+            LinearLayout.LayoutParams lj = new LinearLayout.LayoutParams(dp(22), dp(280));
             lj.setMargins(0, dp(12), 0, dp(14));
             carte.addView(jauge, lj);
             carte.addView(rond, new LinearLayout.LayoutParams(dp(54), dp(54)));
         } else {
             carte.addView(rond, new LinearLayout.LayoutParams(dp(54), dp(54)));
-            LinearLayout.LayoutParams lj = new LinearLayout.LayoutParams(dp(460), dp(30));
+            LinearLayout.LayoutParams lj = new LinearLayout.LayoutParams(dp(460), dp(22));
             lj.setMargins(dp(20), 0, dp(18), 0);
             carte.addView(jauge, lj);
-            carte.addView(chiffre, new LinearLayout.LayoutParams(dp(96), -2));
+            LinearLayout bloc = new LinearLayout(c);
+            bloc.setOrientation(LinearLayout.VERTICAL);
+            bloc.setGravity(Gravity.CENTER);
+            bloc.addView(etiquette);
+            bloc.addView(chiffre);
+            carte.addView(bloc, new LinearLayout.LayoutParams(dp(96), -2));
         }
 
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -216,7 +230,7 @@ final class VolumeZeus {
             this.clair = clair;
             this.acc = acc;
             this.rayon = rayon;
-            fond.setColor(0x33FFFFFF);
+            fond.setColor(0x1AFFFFFF);
         }
 
         @Override
