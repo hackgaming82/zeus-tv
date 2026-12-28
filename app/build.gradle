@@ -35,7 +35,7 @@ android {
     // Deux versions du meme Zeus :
     //  - complet : GitHub (mise a jour par le Wi-Fi, module Wi-Fi sans ecran gris)
     //  - play    : Google Play Store (mises a jour par le Play Store, sans installation d'APK)
-    flavorDimensions 'canal'
+    flavorDimensions = ['canal']
     productFlavors {
         complet {
             dimension 'canal'
