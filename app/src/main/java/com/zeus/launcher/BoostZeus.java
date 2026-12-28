@@ -175,7 +175,7 @@ final class BoostZeus {
         }
 
         // 10. Memoire
-        int ram = Theme.ramMo;
+        long ram = Theme.ramMo;
         if (sdk >= 29 && ram > 0 && ram <= 3200) {
             int max = ram <= 2100 ? 12 : 20;
             sh("device_config put activity_manager max_cached_processes " + max);
