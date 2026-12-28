@@ -62,11 +62,12 @@ jobs:
           fi
 
       - name: Compiler l'appli
-        run: gradle assembleRelease --no-daemon
+        run: gradle :app:assembleCompletRelease :app:bundlePlayRelease :wifi:assembleRelease --no-daemon
 
       - name: Renommer
         run: |
-          cp app/build/outputs/apk/release/*.apk Zeus-TV.apk
+          cp app/build/outputs/apk/complet/release/*.apk Zeus-TV.apk
+          cp app/build/outputs/bundle/playRelease/*.aab Zeus-TV-PlayStore.aab
           cp wifi/build/outputs/apk/release/*.apk Zeus-WiFi.apk
 
       - uses: actions/upload-artifact@v4
@@ -74,6 +75,7 @@ jobs:
           name: Zeus-TV-apk
           path: |
             Zeus-TV.apk
+            Zeus-TV-PlayStore.aab
             Zeus-WiFi.apk
 
       - name: Publier / joindre l'APK a la release

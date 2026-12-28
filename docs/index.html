@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zeus TV — redonne vie à ta télé Android</title>
+<meta name="description" content="Zeus TV : un accueil léger et beau pour les télés Android TV et Google TV, même avec 900 Mo de mémoire. Gratuit, sans pub, tout est réversible.">
+<style>
+  :root { --fond:#0b0912; --carte:#16121f; --bord:#2a2140; --violet:#8b5cf6; --clair:#c4b5fd; --cyan:#22d3ee; --texte:#e9e5f5; --doux:#a59cc0; --orange:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(1200px 600px at 70% -10%, #3b2a6b 0%, transparent 60%), var(--fond); color:var(--texte);
+         font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  a { color:var(--clair); }
+  .page { max-width:960px; margin:0 auto; padding:24px 20px 60px; }
+  header { display:flex; align-items:center; gap:14px; padding:8px 0 24px; }
+  header .logo { width:44px; height:44px; border-radius:12px; background:linear-gradient(135deg,var(--cyan),var(--violet)); display:grid; place-items:center; font-weight:900; font-size:24px; color:#fff; }
+  header nav { margin-left:auto; display:flex; gap:18px; flex-wrap:wrap; font-size:15px; }
+  header nav a { color:var(--doux); text-decoration:none; }
+  header nav a:hover { color:#fff; }
+  h1 { font-size:clamp(34px,6vw,56px); line-height:1.1; margin:24px 0 12px; letter-spacing:-0.02em; }
+  h1 span { background:linear-gradient(90deg,var(--cyan),var(--clair)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .chapo { font-size:20px; color:var(--doux); max-width:680px; }
+  .boutons { display:flex; gap:12px; flex-wrap:wrap; margin:26px 0 8px; }
+  .btn { display:inline-block; padding:13px 22px; border-radius:999px; font-weight:700; text-decoration:none; }
+  .btn.plein { background:linear-gradient(90deg,var(--violet),#6d28d9); color:#fff; box-shadow:0 8px 30px #7c3aed55; }
+  .btn.vide { border:1px solid var(--bord); color:var(--texte); }
+  img.apercu { width:100%; border-radius:18px; border:1px solid var(--bord); margin:28px 0 8px; box-shadow:0 20px 60px #0008; }
+  h2 { font-size:28px; margin:56px 0 14px; }
+  h3 { margin:22px 0 6px; font-size:19px; }
+  .grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:14px; }
+  .carte { background:var(--carte); border:1px solid var(--bord); border-radius:16px; padding:18px 20px; }
+  .carte b { color:#fff; }
+  ol.etapes { padding-left:0; list-style:none; counter-reset:e; }
+  ol.etapes li { counter-increment:e; position:relative; padding:14px 16px 14px 60px; margin:10px 0; background:var(--carte); border:1px solid var(--bord); border-radius:14px; }
+  ol.etapes li::before { content:counter(e); position:absolute; left:16px; top:14px; width:30px; height:30px; border-radius:50%; background:var(--violet); color:#fff; font-weight:800; display:grid; place-items:center; }
+  .alerte { background:#2a1d06; border:1px solid #8a5a0b; border-radius:16px; padding:18px 22px; }
+  .alerte h3 { color:#fcd34d; margin-top:0; }
+  .ok { color:#86efac; } .non { color:#fca5a5; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:10px 8px; border-bottom:1px solid var(--bord); vertical-align:top; }
+  details { background:var(--carte); border:1px solid var(--bord); border-radius:14px; padding:12px 18px; margin:10px 0; }
+  summary { cursor:pointer; font-weight:700; }
+  footer { margin-top:60px; padding-top:20px; border-top:1px solid var(--bord); color:var(--doux); font-size:14px; }
+  code { background:#221b33; padding:2px 6px; border-radius:6px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div class="logo">Z</div>
+  <strong style="font-size:20px;letter-spacing:0.12em">ZEUS TV</strong>
+  <nav>
+    <a href="#installer">Installer</a>
+    <a href="#boost">Booster</a>
+    <a href="#risques">Risques &amp; garantie</a>
+    <a href="#annuler">Tout annuler</a>
+    <a href="confidentialite.html">Confidentialité</a>
+  </nav>
+</header>
+
+<h1>Redonne vie à ta <span>télé Android</span></h1>
+<p class="chapo">Zeus TV remplace l'accueil lourd et plein de pubs de ta télé par un accueil léger, rapide et beau. Il est pensé pour les vieilles télés, même avec 900 Mo de mémoire. Gratuit, sans pub, et tout s'annule.</p>
+<div class="boutons">
+  <a class="btn plein" href="#installer">Installer Zeus</a>
+  <a class="btn vide" href="https://github.com/hackgaming82/zeus-tv/releases/latest">Dernière version (GitHub)</a>
+</div>
+<img class="apercu" src="apercu.png" alt="Aperçu de l'accueil Zeus TV : orbe animé, favoris, rangée Télé et HDMI">
+
+<h2>Ce que fait Zeus</h2>
+<div class="grille">
+  <div class="carte"><b>Un accueil léger</b><br>Favoris, Télé et HDMI, toutes tes applis. Les animations s'adaptent à la mémoire de la télé et s'arrêtent dès qu'une appli est ouverte.</div>
+  <div class="carte"><b>Plus rapide</b><br>Le boost coupe l'accueil d'origine et les services inutiles, et empêche les applis de tourner en fond. Le lancement turbo libère la mémoire avant Netflix ou YouTube.</div>
+  <div class="carte"><b>Des réglages Zeus</b><br>Wi-Fi, Bluetooth, son, image, date, langue, stockage, applis : des écrans clairs à la place des menus gris.</div>
+  <div class="carte"><b>Une barre de volume lisible</b><br>Grande, lumineuse, en bas, à droite ou à gauche, et synchronisée avec ta télécommande.</div>
+  <div class="carte"><b>Rien n'est supprimé</b><br>Zeus met des applis en pause et change des réglages. Un bouton remet tout comme avant.</div>
+  <div class="carte"><b>Rien n'est collecté</b><br>Pas de compte Zeus, pas de pub, pas de statistiques. <a href="confidentialite.html">Détails</a>.</div>
+</div>
+
+<h2>Compatible avec</h2>
+<table>
+  <tr><td class="ok">✓ Oui</td><td>Télés <b>Android TV</b> et <b>Google TV</b> : TCL, Sony, Philips, Xiaomi, Hisense, Sharp, Thomson… Clés et boîtiers Google TV (Thomson Cast, Xiaomi TV Box, Google TV Streamer…). Android 5 ou plus récent.</td></tr>
+  <tr><td class="non">✗ Non</td><td>Samsung (Tizen), LG (webOS), Panasonic (My Home Screen) : ces télés n'utilisent pas Android. Branche une clé Google TV en HDMI. Les Fire TV d'Amazon ne sont pas encore testées.</td></tr>
+</table>
+<p style="color:var(--doux);font-size:15px">Testé à fond sur une TCL sous Android 11. Les autres marques sont en cours de test : si quelque chose coince, <a href="https://github.com/hackgaming82/zeus-tv/issues">dis-le-nous</a>.</p>
+
+<h2 id="installer">1. Installer Zeus</h2>
+<h3>Par le Play Store (le plus simple)</h3>
+<p>Sur la télé, ouvre le Play Store, cherche <b>Zeus TV</b>, puis Installer. Les mises à jour arrivent toutes seules.</p>
+<h3>Ou depuis GitHub</h3>
+<ol class="etapes">
+  <li>Sur la télé, installe l'appli <b>Downloader</b> (Play Store), ou mets <code>Zeus-TV.apk</code> sur une clé USB.</li>
+  <li>Télécharge ou ouvre <code>Zeus-TV.apk</code> depuis la <a href="https://github.com/hackgaming82/zeus-tv/releases/latest">dernière version</a>. La télé demande d'autoriser l'installation : accepte pour cette appli seulement.</li>
+  <li>Ouvre Zeus. Il te guide pour le bouton Home et ses autorisations. Cette version se met à jour toute seule par le Wi-Fi.</li>
+</ol>
+
+<h2 id="boost">2. Booster la télé</h2>
+<p>Installer Zeus change déjà l'accueil. Le <b>boost</b> va plus loin : il coupe l'accueil d'origine et les services inutiles, accélère les menus et donne à Zeus ses autorisations. Android réserve ces actions au « débogage », un outil officiel prévu pour les développeurs. Il y a deux façons de le faire.</p>
+
+<h3>Sans PC, depuis la télé (recommandé)</h3>
+<ol class="etapes">
+  <li>Dans Zeus : <b>Paramètres → Zeus Boost → Booster ma télé</b>. Lis l'avertissement et choisis « J'ai lu et j'accepte ».</li>
+  <li><b>Mode développeur</b> : Zeus ouvre « À propos ». Clique 7 fois sur <b>Build</b> (parfois « Version du système d'exploitation Android TV ») jusqu'au message « Vous êtes développeur ».</li>
+  <li><b>Débogage</b> : dans « Options pour les développeurs », active <b>Débogage USB</b>, et <b>Débogage réseau</b> s'il existe. Pas de câble à brancher.</li>
+  <li>Choisis <b>Booster ma télé</b>. La télé demande une fois « Autoriser le débogage ? » : coche « Toujours », puis OK. Zeus montre chaque étape.</li>
+  <li>À la fin, choisis <b>Couper le débogage (recommandé)</b>, puis redémarre la télé en la débranchant 10 secondes.</li>
+</ol>
+
+<h3>Avec un PC Windows (si la télé refuse le boost sans PC)</h3>
+<ol class="etapes">
+  <li>Sur la télé : mode développeur et Débogage USB, comme ci-dessus. La télé et le PC doivent être sur la même box.</li>
+  <li>Sur le PC : télécharge <code>ZEUS_BOOST.bat</code> depuis la <a href="https://github.com/hackgaming82/zeus-tv/releases/latest">dernière version</a> et double-clique dessus.</li>
+  <li>Choisis <b>1</b> pour booster, <b>2</b> pour tout remettre comme avant, ou <b>3</b> pour un diagnostic.</li>
+</ol>
+
+<h2 id="risques">3. Risques, garantie et responsabilité</h2>
+<div class="alerte">
+  <h3>À lire avant de booster</h3>
+  <p><b>Ce que Zeus ne fait pas.</b> Zeus ne « roote » pas la télé, ne débloque rien et ne modifie pas son système. Il change des réglages et met des applis en pause, avec les outils officiels d'Android, comme tu pourrais le faire à la main.</p>
+  <p><b>Garantie.</b> Activer le mode développeur est une fonction normale d'Android. En France, le vendeur doit la <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F11094">garantie légale de conformité</a> pour les défauts de fabrication, et elle ne disparaît pas automatiquement parce qu'on a changé des réglages. Mais un fabricant ou un vendeur peut refuser une prise en charge s'il estime que la panne vient d'une modification. Pour être tranquille : <b>avant d'envoyer la télé en réparation, annule le boost</b> (voir plus bas). Nous ne sommes pas juristes : en cas de litige, renseigne-toi auprès d'une association de consommateurs.</p>
+  <p><b>Ce qui peut arriver.</b> Une appli coupée dont tu avais besoin (tu la réactives avec « Annuler le boost »), une télé qui démarre un peu différemment, ou une fonction du fabricant qui ne s'affiche plus. Zeus ne touche jamais à la télécommande, au tuner TV, au HDMI ni au Bluetooth.</p>
+  <p><b>Le débogage.</b> Tant qu'il est allumé, un appareil de ton réseau pourrait demander à s'y connecter : la télé afficherait alors une demande d'autorisation, à refuser si tu ne la connais pas. C'est pour ça que Zeus propose de le couper à la fin.</p>
+  <p><b>Responsabilité.</b> Zeus est gratuit et open source, fourni « tel quel », sans aucune garantie (licence MIT). Tu l'utilises sous ta responsabilité. L'auteur ne peut pas être tenu responsable d'un problème sur ta télé.</p>
+</div>
+
+<h2 id="annuler">4. Tout annuler, ou désinstaller Zeus</h2>
+<ol class="etapes">
+  <li>Réactive le débogage si tu l'as coupé (étape 3 du boost).</li>
+  <li>Dans Zeus : <b>Paramètres → Zeus Boost → Booster ma télé → Annuler le boost</b>. Tout redevient comme avant : accueil d'origine, services, animations, écran de veille. Avec le PC : <code>ZEUS_BOOST.bat</code>, choix 2.</li>
+  <li>Ensuite seulement, désinstalle Zeus (« Désinstaller Zeus proprement »). <b>Si tu désinstalles Zeus sans annuler le boost, la télé n'a plus d'accueil</b> : réinstalle Zeus et annule, ou utilise le PC.</li>
+</ol>
+
+<h2>Questions</h2>
+<details><summary>Netflix, YouTube et Prime marchent toujours ?</summary><p>Oui. Zeus ne touche pas aux applis de streaming : elles se lancent même plus vite grâce au lancement turbo.</p></details>
+<details><summary>Pourquoi l'écran gris d'Android apparaît encore parfois ?</summary><p>Certains écrans sont réservés à Android : la confirmation d'installation, le mode d'image du fabricant, le fuseau horaire à la main. Zeus remplace tout le reste.</p></details>
+<details><summary>Pourquoi Zeus utilise l'accessibilité ?</summary><p>Pour deux choses seulement : savoir quand l'accueil d'origine s'ouvre (pour afficher Zeus à la place) et les touches de volume (pour la barre de volume Zeus). Il ne lit pas le contenu de l'écran et n'envoie rien sur internet.</p></details>
+<details><summary>Le boost sans PC ne marche pas sur ma télé</summary><p>Certaines télés n'ouvrent le débogage qu'avec un code d'appairage ou un câble. Utilise alors Zeus Boost sur PC.</p></details>
+<details><summary>Ma télé est une Samsung ou une LG</summary><p>Ces télés n'utilisent pas Android : Zeus ne peut pas s'y installer. Une clé Google TV en HDMI (environ 50 €) les transforme en télé Android, et Zeus marche dessus.</p></details>
+
+<footer>
+  Zeus TV — créé par Henzo · <a href="https://github.com/hackgaming82/zeus-tv">Code source sur GitHub</a> · <a href="confidentialite.html">Politique de confidentialité</a> · Licence MIT<br>
+  Zeus TV n'est pas lié à Google, TCL ni à aucun fabricant de télé. Android, Google TV et Play Store sont des marques de Google LLC.
+</footer>
+</div>
+</body>
+</html>

@@ -92,12 +92,14 @@ final class MajZeus {
     }
 
     static boolean dispo(SharedPreferences p) {
+        if (BuildConfig.PLAY) return false;
         String v = p.getString("maj_version", "");
         return !v.isEmpty() && plusRecente(v, Theme.VERSION);
     }
 
     /** Verification discrete, au plus une fois par heure. */
     static void verifierEnFond(final SharedPreferences p, final Runnable apres, boolean forcer) {
+        if (BuildConfig.PLAY) return;   // version Play Store : c'est le Play Store qui met Zeus a jour
         final long maintenant = System.currentTimeMillis();
         if (!forcer && maintenant - p.getLong("maj_verif", 0) < UN_JOUR) {
             if (apres != null) apres.run();
@@ -131,10 +133,12 @@ final class MajZeus {
     }
 
     static void installerModuleWifi(Activity a) {
+        if (BuildConfig.PLAY) return;
         installerUrl(a, URL_MODULE_WIFI, MODULE_WIFI, "le module Wi-Fi Zeus");
     }
 
     static void installer(final Activity a, final SharedPreferences p) {
+        if (BuildConfig.PLAY) return;
         final String url = p.getString("maj_url", "");
         final String version = p.getString("maj_version", "");
         if (url.isEmpty()) return;

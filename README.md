@@ -1,5 +1,8 @@
 <p align="center"><img src="docs/banniere.png" width="480" alt="Zeus TV"></p>
 
+> **Guide complet, risques et garantie : https://hackgaming82.github.io/zeus-tv**
+> Nouveau en 2.0 : le boost se fait depuis la télé, sans PC (Paramètres → Zeus Boost → Booster ma télé).
+
 <h1 align="center">⚡ Zeus TV</h1>
 <p align="center"><b>L'écran d'accueil ultra léger qui redonne vie aux télés Android.</b><br>
 Aucune pub · aucune recommandation · rien en arrière-plan · gratuit</p>

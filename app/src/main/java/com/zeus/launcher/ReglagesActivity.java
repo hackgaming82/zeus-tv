@@ -219,7 +219,7 @@ public class ReglagesActivity extends Activity {
         TextView titre = texte(nettoyage ? "Alléger" : parametres ? "Paramètres" : mode.equals("wifi") ? "Wi-Fi"
                         : mode.equals("bluetooth") ? "Bluetooth" : mode.equals("autorisations") ? "Autorisations"
                         : mode.equals("applis") ? "Applications" : mode.equals("stockage") ? "Stockage"
-                        : mode.equals("son") ? "Son" : mode.equals("image") ? "Image"
+                        : mode.equals("boost") ? "Booster ma télé" : mode.equals("son") ? "Son" : mode.equals("image") ? "Image"
                         : mode.equals("dateheure") ? "Date et heure" : mode.equals("langue") ? "Langue et clavier"
                         : mode.equals("apropos") ? "À propos"
                         : "Réglages Zeus",
@@ -239,7 +239,7 @@ public class ReglagesActivity extends Activity {
         racine.addView(gauche, new LinearLayout.LayoutParams(dp(300), -1));
 
         // ---- Colonne de droite : la liste des reglages
-        ScrollView defil = new ScrollView(this);
+        defil = new ScrollView(this);
         defil.setVerticalScrollBarEnabled(false);
         defil.setClipChildren(false);
         liste = new LinearLayout(this);
@@ -444,6 +444,7 @@ public class ReglagesActivity extends Activity {
             return;
         }
         try {
+            if (mode.equals("boost")) { remplirBoost(focusTag); return; }
             if (mode.equals("son")) { remplirSon(focusTag); return; }
             if (mode.equals("image")) { remplirImage(focusTag); return; }
             if (mode.equals("dateheure")) { remplirDateHeure(focusTag); return; }
@@ -589,6 +590,7 @@ public class ReglagesActivity extends Activity {
         final boolean majDispo = MajZeus.dispo(prefs);
         liste.addView(ligne("maj", R.drawable.ic_reset, majDispo ? "Mettre à jour Zeus" : "Mises à jour",
                 majDispo ? "La version " + prefs.getString("maj_version", "") + " est prête, par le Wi-Fi"
+                        : BuildConfig.PLAY ? "Zeus se met à jour par le Play Store"
                         : "Zeus vérifie tout seul, toutes les heures",
                 majDispo ? "\u26A1 Installer" : "Vérifier", new Runnable() {
                     @Override
@@ -919,8 +921,10 @@ public class ReglagesActivity extends Activity {
         final int coupes = servicesCoupes(this);
         liste.addView(ligne("boostetat", R.drawable.ic_eclair, coupes > 0 ? "Télé boostée par Zeus" : "Booster la télé",
                 coupes > 0 ? coupes + " services inutiles coupés, mémoire mieux gérée"
-                        : "Le vrai gain : un double-clic sur PC avec Zeus Boost",
-                coupes > 0 ? "Actif \u2713" : "Comment ?", new Runnable() {
+                        : "Le vrai gain : Zeus allège la télé lui-même, sans PC",
+                coupes > 0 ? "Actif \u2713" : "Sans PC \u26A1", ouvrirMode("boost")));
+        liste.addView(ligne("boostpc", R.drawable.ic_eclair, "Zeus Boost sur PC",
+                "Pour les télés où le boost sans PC ne marche pas", null, new Runnable() {
                     @Override
                     public void run() {
                         ZeusDialogue.message(ReglagesActivity.this, coupes > 0 ? "Télé boostée" : "Zeus Boost",
@@ -2015,6 +2019,304 @@ public class ReglagesActivity extends Activity {
         focusSur(focusTag, "nomtele");
     }
 
+    // ================================================================ Boost integre (sans PC)
+
+    static final String PAGE_ZEUS = "hackgaming82.github.io/zeus-tv";
+
+    private View carteInfo(String titre, String texte, int bord) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(22), dp(16), dp(22), dp(18));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Theme.alpha(bord, 0x30), 0x10FFFFFF});
+        g.setCornerRadius(dp(18));
+        g.setStroke(dp(1), Theme.alpha(bord, 0x88));
+        c.setBackground(g);
+        if (titre != null) {
+            TextView t = texte(titre, 17, Color.WHITE, true);
+            t.setPadding(0, 0, 0, dp(6));
+            c.addView(t);
+        }
+        TextView corps = texte(texte, 14, 0xFFD8D2EC, false);
+        corps.setLineSpacing(dp(3), 1f);
+        c.addView(corps);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(6), 0, dp(6));
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    private boolean modeDev() {
+        return Settings.Global.getInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1;
+    }
+
+    private boolean debogage() {
+        return Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+    }
+
+    private LinearLayout journalBoost;
+    private ScrollView defil;
+
+    private void remplirBoost(String focusTag) {
+        final boolean fait = prefs.getBoolean("boost_fait", false) || servicesCoupes(this) > 0;
+        liste.addView(carteInfo(fait ? "\u26A1 Ta télé est boostée" : "\u26A1 Booster ma télé, sans PC",
+                "Zeus fait lui-même ce que fait Zeus Boost sur PC : il coupe l'accueil d'origine et les services "
+                        + "inutiles, empêche les applis de tourner en fond, accélère les menus et donne à Zeus "
+                        + "ses autorisations. Il passe par le « débogage », un outil officiel d'Android prévu "
+                        + "pour ça. Rien n'est supprimé : tout s'annule depuis cet écran.", acc));
+
+        liste.addView(section("AVANT DE COMMENCER"));
+        liste.addView(carteInfo("À lire, c'est important",
+                "\u2022 Zeus ne « roote » pas ta télé et ne modifie pas son système : il change des réglages et "
+                        + "met en pause des applis, comme tu pourrais le faire à la main.\n"
+                        + "\u2022 Tout est réversible avec « Annuler le boost » ci-dessous.\n"
+                        + "\u2022 Avant de désinstaller Zeus, annule le boost : sinon la télé n'a plus d'accueil.\n"
+                        + "\u2022 Garantie : activer le mode développeur est une fonction normale d'Android et la "
+                        + "garantie légale reste due par le vendeur. Mais un fabricant peut refuser une prise en "
+                        + "charge s'il estime que le souci vient des modifications. Avant un SAV, annule le boost.\n"
+                        + "\u2022 Zeus est gratuit et fourni tel quel, sans garantie : tu l'utilises sous ta "
+                        + "responsabilité.\n"
+                        + "\u2022 Guide complet : " + PAGE_ZEUS, 0xFFF59E0B));
+        final boolean accepte = prefs.getBoolean("boost_accepte", false);
+        liste.addView(ligne("accepte", R.drawable.ic_ok, "J'ai lu et j'accepte",
+                "Obligatoire pour lancer le boost", accepte ? "Oui \u2713" : "Non", new Runnable() {
+                    @Override
+                    public void run() {
+                        prefs.edit().putBoolean("boost_accepte", !accepte).apply();
+                        rafraichir("accepte");
+                    }
+                }));
+
+        liste.addView(section("ÉTAPES"));
+        final boolean dev = modeDev();
+        liste.addView(ligne("etape1", R.drawable.ic_code, "1. Activer le mode développeur",
+                "Dans « À propos », clique 7 fois sur « Build » (ou « Version du système »)",
+                dev ? "Fait \u2713" : "À faire", new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.message(ReglagesActivity.this, "Mode développeur",
+                                "La télé va ouvrir « À propos ». Descends jusqu'à « Build » (parfois « Version du "
+                                        + "système d'exploitation Android TV ») et clique dessus 7 fois de suite avec OK.\n\n"
+                                        + "Un message « Vous êtes développeur » apparaît. Reviens ensuite ici avec Retour.",
+                                new String[]{"Ouvrir À propos", "Annuler"}, new ZeusDialogue.Choix() {
+                                    @Override
+                                    public void choisi(int i) {
+                                        if (i == 0) ouvrirPremier(ReglagesActivity.this, "Système > À propos > Build",
+                                                new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS));
+                                    }
+                                });
+                    }
+                }));
+        final boolean deb = debogage();
+        liste.addView(ligne("etape2", R.drawable.ic_code, "2. Activer le débogage",
+                "Options pour les développeurs > « Débogage USB » (et « Débogage réseau » si tu le vois)",
+                deb ? "Activé \u2713" : "À faire", new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.message(ReglagesActivity.this, "Débogage",
+                                "Dans « Options pour les développeurs », active « Débogage USB ». S'il y a aussi "
+                                        + "« Débogage réseau » ou « ADB par le réseau », active-le aussi.\n\n"
+                                        + "Pas de câble à brancher : Zeus s'en sert depuis la télé elle-même. "
+                                        + "À la fin, Zeus te proposera de le couper.",
+                                new String[]{"Ouvrir les options", "Annuler"}, new ZeusDialogue.Choix() {
+                                    @Override
+                                    public void choisi(int i) {
+                                        if (i == 0) ouvrirPremier(ReglagesActivity.this,
+                                                "Système > Options pour les développeurs",
+                                                new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+                                    }
+                                });
+                    }
+                }));
+        liste.addView(ligne("etape3", R.drawable.ic_eclair, "3. Booster ma télé",
+                "La télé demande une fois « Autoriser le débogage ? » : coche « Toujours » puis OK",
+                fait ? "Relancer" : "Go \u26A1", new Runnable() {
+                    @Override
+                    public void run() {
+                        lancerBoost(false);
+                    }
+                }));
+
+        liste.addView(section("ANNULER"));
+        liste.addView(ligne("annulerboost", R.drawable.ic_retour, "Annuler le boost",
+                "Tout remettre comme avant (accueil, services, animations, écran de veille)", null,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.message(ReglagesActivity.this, "Annuler le boost",
+                                "Zeus va tout remettre comme avant. Il faut que le débogage soit activé (étape 2).",
+                                new String[]{"Tout annuler", "Retour"}, new ZeusDialogue.Choix() {
+                                    @Override
+                                    public void choisi(int i) {
+                                        if (i == 0) lancerBoost(true);
+                                    }
+                                });
+                    }
+                }));
+        liste.addView(ligne("desinstzeus", R.drawable.ic_poubelle, "Désinstaller Zeus proprement",
+                "Annule d'abord le boost, puis désinstalle Zeus", null, new Runnable() {
+                    @Override
+                    public void run() {
+                        ZeusDialogue.message(ReglagesActivity.this, "Désinstaller Zeus",
+                                "Si ta télé a été boostée, fais d'abord « Annuler le boost » : sinon elle n'aura plus "
+                                        + "d'accueil après la désinstallation.\n\nC'est fait ?",
+                                new String[]{"Désinstaller Zeus", "Retour"}, new ZeusDialogue.Choix() {
+                                    @Override
+                                    public void choisi(int i) {
+                                        if (i != 0) return;
+                                        try {
+                                            startActivity(new Intent(Intent.ACTION_DELETE,
+                                                    android.net.Uri.parse("package:" + getPackageName())));
+                                        } catch (Exception ignore) {
+                                        }
+                                    }
+                                });
+                    }
+                }));
+        liste.addView(section("TÉLÉ OÙ ÇA NE MARCHE PAS"));
+        liste.addView(carteInfo(null, "Certaines télés n'ouvrent le débogage qu'avec un câble ou un code "
+                + "d'appairage (« débogage sans fil »). Dans ce cas, utilise Zeus Boost sur un PC Windows : "
+                + PAGE_ZEUS, accClair));
+        focusSur(focusTag, dev ? (deb ? "etape3" : "etape2") : (accepte ? "etape1" : "accepte"));
+    }
+
+    private void ligneJournal(final String texte, final boolean ok) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (journalBoost == null) return;
+                TextView t = texte((ok ? "\u2713  " : "\u26A0  ") + texte, 14, ok ? 0xFF86EFAC : 0xFFFCD34D, true);
+                t.setPadding(0, dp(3), 0, dp(3));
+                journalBoost.addView(t);
+                if (defil != null) defil.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        defil.fullScroll(View.FOCUS_DOWN);
+                    }
+                });
+            }
+        });
+    }
+
+    private boolean boostEnCours;
+
+    private void lancerBoost(final boolean annuler) {
+        if (boostEnCours) return;
+        if (!annuler && !prefs.getBoolean("boost_accepte", false)) {
+            ZeusDialogue.bulle(this, "Lis l'avertissement et choisis « J'ai lu et j'accepte »");
+            View v = liste.findViewWithTag("accepte");
+            if (v != null) v.requestFocus();
+            return;
+        }
+        if (!debogage()) {
+            ZeusDialogue.message(this, "Débogage pas encore activé",
+                    "Fais d'abord les étapes 1 et 2 : mode développeur, puis débogage.", new String[]{"OK"}, null);
+            return;
+        }
+        boostEnCours = true;
+        journalBoost = new LinearLayout(this);
+        journalBoost.setOrientation(LinearLayout.VERTICAL);
+        journalBoost.setPadding(dp(22), dp(14), dp(22), dp(16));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(16));
+        g.setColor(0xFF0E0B16);
+        g.setStroke(dp(1), Theme.alpha(acc, 0x88));
+        journalBoost.setBackground(g);
+        TextView titre = texte(annuler ? "Retour à l'état d'origine" : "Boost en cours \u26A1", 16, Color.WHITE, true);
+        titre.setPadding(0, 0, 0, dp(8));
+        journalBoost.addView(titre);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(10), 0, dp(10));
+        liste.addView(journalBoost, lp);
+        ligneJournal("Connexion au débogage de la télé...", true);
+        ZeusDialogue.bulle(this, "Si la télé demande « Autoriser le débogage ? » : coche « Toujours », puis OK");
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                AdbZeus adb = null;
+                String erreur = null;
+                boolean rien = false;
+                try {
+                    adb = AdbZeus.connecter(getApplicationContext(), "127.0.0.1", 5555, 90000);
+                    ligneJournal("Connecté \u2713", true);
+                    BoostZeus b = new BoostZeus(getApplicationContext(), adb, new BoostZeus.Suivi() {
+                        @Override
+                        public void etape(String texte, boolean ok) {
+                            ligneJournal(texte, ok);
+                        }
+                    });
+                    if (annuler) rien = !b.annuler();
+                    else b.booster();
+                    final AdbZeus garde = adb;
+                    adb = null;
+                    final boolean aucun = rien;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            boostEnCours = false;
+                            finBoost(garde, annuler, aucun);
+                        }
+                    });
+                    return;
+                } catch (java.net.ConnectException e) {
+                    erreur = "Le débogage réseau ne répond pas. Vérifie l'étape 2 (« Débogage USB » et, s'il existe, "
+                            + "« Débogage réseau »). Sur certaines télés, il ne s'ouvre qu'avec un PC : utilise alors "
+                            + "Zeus Boost sur PC.";
+                } catch (AdbZeus.Refus e) {
+                    String m = e.getMessage();
+                    erreur = "tls".equals(m)
+                            ? "Cette télé utilise le « débogage sans fil » avec code d'appairage, que Zeus ne sait pas "
+                            + "encore faire. Utilise Zeus Boost sur PC."
+                            : "La télé n'a pas donné l'autorisation. Relance et choisis OK dans la fenêtre "
+                            + "« Autoriser le débogage ? » (coche « Toujours »).";
+                } catch (Exception e) {
+                    erreur = "La connexion au débogage a échoué (" + e.getClass().getSimpleName()
+                            + "). Réessaie, ou utilise Zeus Boost sur PC.";
+                } finally {
+                    if (adb != null) adb.close();
+                }
+                final String msg = erreur;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        boostEnCours = false;
+                        ligneJournal("Arrêté", false);
+                        ZeusDialogue.message(ReglagesActivity.this, "Boost impossible", msg, new String[]{"OK"}, null);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void finBoost(final AdbZeus adb, boolean annuler, boolean aucun) {
+        String titre = annuler ? (aucun ? "Rien à annuler" : "Tout est revenu comme avant") : "Boost terminé \u26A1";
+        String texte = annuler
+                ? (aucun ? "Zeus n'a trouvé aucun boost fait depuis la télé. (Si tu as boosté avec un PC, "
+                + "annule avec Zeus Boost sur PC, choix 2.)" : "La télé a retrouvé ses réglages d'origine.")
+                : "Ta télé est allégée. Pour la sécurité, coupe maintenant le débogage : personne d'autre ne "
+                + "pourra s'en servir. Redémarre ensuite la télé (débranche-la 10 secondes) pour profiter de tout.";
+        ZeusDialogue.message(this, titre, texte + "\n\nCouper le débogage maintenant ?",
+                new String[]{"Couper le débogage (recommandé)", "Le laisser"}, new ZeusDialogue.Choix() {
+                    @Override
+                    public void choisi(final int i) {
+                        new Thread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (i == 0) new BoostZeus(getApplicationContext(), adb, null).couperDebogage();
+                                adb.close();
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        rafraichir("etape3");
+                                    }
+                                });
+                            }
+                        }).start();
+                    }
+                });
+    }
+
     // ================================================================ reglages rapides
 
     private static final int[] DELAIS_VEILLE = {300000, 600000, 900000, 1800000};
@@ -2303,7 +2605,7 @@ public class ReglagesActivity extends Activity {
                         scanWifi();
                     }
                 }));
-        if (Build.VERSION.SDK_INT >= 29 && !MajZeus.moduleWifi(this)) {
+        if (!BuildConfig.PLAY && Build.VERSION.SDK_INT >= 29 && !MajZeus.moduleWifi(this)) {
             liste.addView(ligne("modulewifi", R.drawable.ic_eclair, "Se connecter sans écran gris",
                     "Installe le module Wi-Fi Zeus (une seule fois, quelques Ko)", "Installer",
                     new Runnable() {
@@ -2722,7 +3024,10 @@ public class ReglagesActivity extends Activity {
                         + "1. Dans la page qui s'ouvre, choisis « Zeus TV : bouton Home »\n"
                         + "2. Active-le, puis confirme avec OK\n"
                         + "3. Appuie sur Retour pour revenir ici\n\n"
-                        + "Zeus regarde seulement quelle appli est à l'écran. Il ne lit rien et n'envoie rien.",
+                        + "Pourquoi l'accessibilité ? Zeus s'en sert seulement pour deux choses : savoir quand "
+                        + "l'accueil d'origine s'ouvre (pour afficher Zeus à la place) et les touches de volume "
+                        + "(pour sa barre de volume). Il ne lit pas le contenu de l'écran, n'utilise aucune autre "
+                        + "touche et n'envoie rien sur internet.",
                 boutons, new ZeusDialogue.Choix() {
                     @Override
                     public void choisi(int index) {
